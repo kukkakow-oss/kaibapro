@@ -12,8 +12,8 @@ one line at a time:
   on top), and the two share that side's place: the bubble hangs under the bottom portrait.
   For the bottom portrait the tail points straight up at it; for the top one it comes out of
   the bubble's outer top corner, runs up beside the bottom portrait and bends in to point at
-  the top one's outer side. The top portrait's bubble is tinted blue, so the far team's lines
-  look different from the near team's.
+  the top one's outer side. The top portrait's bubble is tinted blue and has square corners, so
+  the far team's lines look different from the near team's.
 - **Four-player duels:** one place per player, the bubble coming from their portrait
   (FOUR_PLAYER.md).
 - **Five-a-side:** one place per team, beside the field, with the speaker's name and picture
@@ -23,7 +23,8 @@ one line at a time:
 they declare an attack ("welcome" for a direct attack, "attack" for an attack on a monster),
 "newturn" and "endturn" lines as their turn starts and ends, and at the end of the duel a
 defeat line ("ondirectattack") and a victory line ("directattack"). The summon, attack and turn
-lines are only shown if their speaker place is free: if a line is still showing there (or
+lines are only shown if their speaker place is free (and a "newturn" line only half the time:
+the bot says one on a coin toss): if a line is still showing there (or
 waiting), they're skipped. Defeat and victory lines are never skipped: they wait a moment for
 the line showing.
 

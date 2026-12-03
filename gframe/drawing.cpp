@@ -2523,8 +2523,8 @@ bool Game::TwoBubblesShowing() {
 // lined up with their outer edge, and grows towards the middle. Its tail points up at the
 // middle of the bottom portrait, or, when the top portrait of a tag duel speaks, it comes out of
 // the bubble's outer top corner, runs up beside the bottom portrait and bends in to point at the
-// top one's outer side; that bubble is tinted blue, so the far team's lines (top portraits) and
-// the near team's (bottom ones) look different.
+// top one's outer side; that bubble is tinted blue and has square corners, so the far team's
+// lines (top portraits) and the near team's (bottom ones) look different.
 void Game::DrawTwoBubbles() {
 	struct Shape {
 		irr::video::ITexture* tex = nullptr;
@@ -2603,7 +2603,7 @@ void Game::DrawTwoBubbles() {
 				tri[i][0] = out_x + dir * in;
 				tri[i][1] = y;
 			};
-			corner(0, 2.0f, r * 0.9f);						// the base, in the bubble's corner
+			corner(0, 1.5f, r * 0.9f);						// the base, in the bubble's corner
 			corner(1, spine - half, bend_y);				// the bend, outer side
 			corner(2, room - 1.0f, top_y + height * 0.45f);	// the point, at the top portrait
 			corner(3, spine + half, bend_y + half * 2.2f);	// the bend, inner side
@@ -2618,7 +2618,7 @@ void Game::DrawTwoBubbles() {
 			if(sh.tex)
 				driver->removeTexture(sh.tex);
 			irr::video::SColor fill = upper ? irr::video::SColor(255, 222, 234, 252) : irr::video::SColor(255, 250, 250, 244);
-			sh.tex = MakeBubbleTo(driver, body_w, body_h, r, tri, corners, fill, names[column], &sh.ox, &sh.oy);
+			sh.tex = MakeBubbleTo(driver, body_w, body_h, upper ? 0 : r, tri, corners, fill, names[column], &sh.ox, &sh.oy);
 			sh.body_w = body_w;
 			sh.body_h = body_h;
 			sh.key = key;
