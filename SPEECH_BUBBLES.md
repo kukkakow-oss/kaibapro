@@ -40,17 +40,19 @@ picked at random.
   no line here either).
 - **Activation lines** (the lists are in WindBot, and a list of the same name in
   `Dialogs/4ffa.json` replaces one; an empty list turns it off). A card's name is said in
-  lower case, or in sentence case (only its first letter a capital), as below; a name ending
-  in "!" or "?" doesn't get another "!".
+  lower case, or in sentence case (only its first letter a capital), as below.
   - "fieldspell", when a Field Spell is activated: "Welcome to {0}!", {0} being "the" and its
     name in lower case.
   - "equipspell", when an Equip Spell is activated from the hand: "Take {1}, {0}!", {0} being
     the monster it targets and {1} "the" and its name in lower case.
-  - "spelltrap", for a Normal or Continuous Spell from the hand, or a Quick-Play Spell or a
-    Normal or Continuous Trap that isn't answering an opponent: "{0}!" (sentence case).
+  - "spelltrap", for a Normal or Continuous Spell from the hand, a Quick-Play Spell or a
+    Normal or Continuous Trap that isn't answering an opponent, or a Pendulum Scale: "{0}!"
+    (sentence case).
   - "response", for a Quick-Play Spell or a Normal or Continuous Trap answering an opponent's
     activation (the chain link before it is theirs), summon or attack (with no chain, just
     after it): "Not so fast!  {0}!" or "Too slow!  {0}!" (sentence case).
+  - "ritualspell", for a Ritual Spell, said only half the time (a coin toss): "I fulfill the
+    {0}!", {0} its name in lower case.
   - "countertrap", for a Counter Trap: eight lines, {0} its name in lower case, {1} in
     sentence case.
   - "monstereffect" and "quickeffect", for a monster's effect that isn't a Quick Effect, or
@@ -60,9 +62,8 @@ picked at random.
     Spell's in sentence case); with "*" before it, the line is only "{name}!" (sentence case);
     with "/" before it and a line in quotes after it, an Equip Spell says that line ({0}: the
     monster it targets).
-  - Nothing is said for a Spell or Trap's effects once it's face-up, a Pendulum Scale or
-    Pendulum effect, a Ritual Spell, or a Normal, Continuous or Equip Spell activated after
-    being Set. The game tells the activating bot what kind of activation it is (whether a
+  - Nothing is said for a Spell or Trap's effects once it's face-up, a Pendulum effect, or a
+    Normal, Continuous or Equip Spell activated after being Set. The game tells the activating bot what kind of activation it is (whether a
     card is being activated, from the hand, and whether it's a Quick Effect: `HINT_BOT_CHAIN`
     in the rules engine, sent to that player only).
 - **{3}:** in a "newturn" line, the player who played the turn before; in an "endturn" line,
