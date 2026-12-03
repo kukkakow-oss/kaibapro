@@ -24,7 +24,8 @@ they declare an attack ("welcome" for a direct attack, "attack" for an attack on
 "newturn" and "endturn" lines as their turn starts and ends, a line for most cards and effects
 they activate (below), and at the end of the duel a defeat line ("ondirectattack") and a
 victory line ("directattack"). All but the last two are only shown if their speaker place is
-free: if a line is still showing there (or waiting), they're skipped (and a bot says a
+free: if a line is still showing there (or waiting), or the last one went less than a second
+ago, they're skipped (and a bot says a
 "newturn" line only half the time, on a coin toss). Defeat and victory lines are never
 skipped: they wait a moment for the line showing. Where a list has several lines, one is
 picked at random.

@@ -2160,8 +2160,9 @@ long long Game::NowMs() {
 void Game::ShowFourBubble(int seat, const wchar_t* text, bool skippable) {
 	if(seat < 0 || seat > 3 || !text || !text[0])
 		return;
+	// (the line showing is cleared once it's gone, so its start time says when the place is free)
 	if(skippable && (!fourBubbleQueue[seat].empty()
-			|| (!fourBubbleText[seat].empty() && NowMs() - fourBubbleStart[seat] < FOUR_BUBBLE_MS + FOUR_BUBBLE_FADE_MS)))
+			|| (fourBubbleStart[seat] && NowMs() - fourBubbleStart[seat] < FOUR_BUBBLE_MS + FOUR_BUBBLE_FADE_MS + BUBBLE_REOPEN_MS)))
 		return;
 	if(fourBubbleQueue[seat].size() >= FOUR_BUBBLE_QUEUE_MAX)
 		fourBubbleQueue[seat].pop_front();	// falling far behind: skip the oldest waiting line
@@ -2476,8 +2477,8 @@ void Game::ShowTwoBubble(int column, int row, const wchar_t* text, bool skippabl
 	if(column < 0 || column > 1 || !text || !text[0])
 		return;
 	auto& queue = twoBubbleQueue[column];
-	if(skippable && (!queue.empty() || (!twoBubble[column].text.empty()
-			&& NowMs() - twoBubbleStart[column] < twoBubbleMs[column] + FOUR_BUBBLE_FADE_MS)))
+	if(skippable && (!queue.empty() || (twoBubbleStart[column]
+			&& NowMs() - twoBubbleStart[column] < twoBubbleMs[column] + FOUR_BUBBLE_FADE_MS + BUBBLE_REOPEN_MS)))
 		return;
 	if(queue.size() >= FOUR_BUBBLE_QUEUE_MAX)
 		queue.pop_front();
@@ -2652,8 +2653,8 @@ void Game::ShowFiveBubble(int place, const wchar_t* text, bool skippable) {
 		return;
 	int side = place / 5;
 	auto& queue = fiveBubbleQueue[side];
-	if(skippable && (!queue.empty() || (!fiveBubble[side].text.empty()
-			&& NowMs() - fiveBubbleStart[side] < fiveBubbleMs[side] + FOUR_BUBBLE_FADE_MS)))
+	if(skippable && (!queue.empty() || (fiveBubbleStart[side]
+			&& NowMs() - fiveBubbleStart[side] < fiveBubbleMs[side] + FOUR_BUBBLE_FADE_MS + BUBBLE_REOPEN_MS)))
 		return;
 	if(queue.size() >= FOUR_BUBBLE_QUEUE_MAX)
 		queue.pop_front();	// falling far behind: skip the oldest waiting line

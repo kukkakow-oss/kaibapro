@@ -211,6 +211,9 @@ public:
 	long long fourBubbleStart[4]{};
 	std::deque<std::wstring> fourBubbleQueue[4];
 	static constexpr int FOUR_BUBBLE_MS = 3000, FOUR_BUBBLE_FADE_MS = 600, FOUR_BUBBLE_MIN_MS = 1200;
+	// Bot Theater: after a speaker place's line has gone, a skippable line can come up there only
+	// this long after (ShowFourBubble, ShowTwoBubble, ShowFiveBubble).
+	static constexpr int BUBBLE_REOPEN_MS = 1000;
 	// Bot Theater: frames an LP change takes to count down after its number has shown; with
 	// four players longer, as the number flies to the player's portrait while it fades.
 	static constexpr int FOUR_LP_FRAMES = 24;
