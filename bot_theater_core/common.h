@@ -366,6 +366,12 @@ inline bool check_playerid(int32_t playerid) {
 #define HINT_NUMBER				9
 #define HINT_CARD				10
 #define HINT_ZONE               11
+// Bot Theater: sent to the activating player just before MSG_CHAINING, saying what kind of
+// activation it is (the bots' lines need it; the game ignores it): BOT_CHAIN_* flags.
+#define HINT_BOT_CHAIN			20
+#define BOT_CHAIN_ACTIVATE		0x1		// a card's activation (not an effect of a card already face-up)
+#define BOT_CHAIN_FROM_HAND		0x2		// ...activated from the hand
+#define BOT_CHAIN_QUICK			0x4		// a Quick Effect
 //
 #define CHINT_TURN				1
 #define CHINT_CARD				2

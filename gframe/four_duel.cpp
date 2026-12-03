@@ -602,6 +602,7 @@ int FourDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 			case 2:
 			case 3:
 			case 5:
+			case 20:	// Bot Theater: HINT_BOT_CHAIN, for the activating player
 				Send(Seat(player), false, offset, pbuf - offset);
 				break;
 			case 4:

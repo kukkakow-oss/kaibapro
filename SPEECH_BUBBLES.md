@@ -21,12 +21,13 @@ one line at a time:
 
 **What the bots say.** A summon line whenever they summon a monster, an attack line whenever
 they declare an attack ("welcome" for a direct attack, "attack" for an attack on a monster),
-"newturn" and "endturn" lines as their turn starts and ends, and at the end of the duel a
-defeat line ("ondirectattack") and a victory line ("directattack"). The summon, attack and turn
-lines are only shown if their speaker place is free (and a "newturn" line only half the time:
-the bot says one on a coin toss): if a line is still showing there (or
-waiting), they're skipped. Defeat and victory lines are never skipped: they wait a moment for
-the line showing.
+"newturn" and "endturn" lines as their turn starts and ends, a line for most cards and effects
+they activate (below), and at the end of the duel a defeat line ("ondirectattack") and a
+victory line ("directattack"). All but the last two are only shown if their speaker place is
+free: if a line is still showing there (or waiting), they're skipped (and a bot says a
+"newturn" line only half the time, on a coin toss). Defeat and victory lines are never
+skipped: they wait a moment for the line showing. Where a list has several lines, one is
+picked at random.
 
 - **Turn lines:** the player whose turn it is says a "newturn" line as it starts (not on the
   duel's first turn) and an "endturn" line as they go to the End Phase (so it shows before the
@@ -37,6 +38,33 @@ the line showing.
   opening turn is played alone and gets neither line); in the usual order it's whoever played
   the team's first turn (the bots work out the order at turn 2, so the duel's opening turn gets
   no line here either).
+- **Activation lines** (the lists are in WindBot, and a list of the same name in
+  `Dialogs/4ffa.json` replaces one; an empty list turns it off). A card's name is said in
+  lower case, or in sentence case (only its first letter a capital), as below; a name ending
+  in "!" or "?" doesn't get another "!".
+  - "fieldspell", when a Field Spell is activated: "Welcome to {0}!", {0} being "the" and its
+    name in lower case.
+  - "equipspell", when an Equip Spell is activated from the hand: "Take {1}, {0}!", {0} being
+    the monster it targets and {1} "the" and its name in lower case.
+  - "spelltrap", for a Normal or Continuous Spell from the hand, or a Quick-Play Spell or a
+    Normal or Continuous Trap that isn't answering an opponent: "{0}!" (sentence case).
+  - "response", for a Quick-Play Spell or a Normal or Continuous Trap answering an opponent's
+    activation (the chain link before it is theirs), summon or attack (with no chain, just
+    after it): "Not so fast!  {0}!" or "Too slow!  {0}!" (sentence case).
+  - "countertrap", for a Counter Trap: eight lines, {0} its name in lower case, {1} in
+    sentence case.
+  - "monstereffect" and "quickeffect", for a monster's effect that isn't a Quick Effect, or
+    is: four lines each, {0} the monster.
+  - **`Dialogs/exceptions.txt`** (WindBot) lists the Field and Equip Spells said differently:
+    a name on its own is said without "the" (a Field Spell's as written on the card, an Equip
+    Spell's in sentence case); with "*" before it, the line is only "{name}!" (sentence case);
+    with "/" before it and a line in quotes after it, an Equip Spell says that line ({0}: the
+    monster it targets).
+  - Nothing is said for a Spell or Trap's effects once it's face-up, a Pendulum Scale or
+    Pendulum effect, a Ritual Spell, or a Normal, Continuous or Equip Spell activated after
+    being Set. The game tells the activating bot what kind of activation it is (whether a
+    card is being activated, from the hand, and whether it's a Quick Effect: `HINT_BOT_CHAIN`
+    in the rules engine, sent to that player only).
 - **{3}:** in a "newturn" line, the player who played the turn before; in an "endturn" line,
   the player who plays next (with clockwise tag turns, that's the partner either way); in any
   other line, the speaker's tag partner (in duels with no partners, a line without {3} is said

@@ -4121,6 +4121,18 @@ int32_t field::add_chain(uint16_t step) {
 		if(peffect->type & EFFECT_TYPE_ACTIVATE) {
 			clit.set_triggering_state(phandler);
 		}
+		uint32_t bot_chain = 0;
+		if(peffect->type & EFFECT_TYPE_ACTIVATE) {
+			bot_chain |= BOT_CHAIN_ACTIVATE;
+			if(phandler->get_status(STATUS_ACT_FROM_HAND))
+				bot_chain |= BOT_CHAIN_FROM_HAND;
+		}
+		if(peffect->type & (EFFECT_TYPE_QUICK_O | EFFECT_TYPE_QUICK_F))
+			bot_chain |= BOT_CHAIN_QUICK;
+		pduel->write_buffer8(MSG_HINT);
+		pduel->write_buffer8(HINT_BOT_CHAIN);
+		pduel->write_player(clit.triggering_player);
+		pduel->write_buffer32(bot_chain);
 		pduel->write_buffer8(MSG_CHAINING);
 		pduel->write_buffer32(phandler->data.code);
 		pduel->write_buffer32(phandler->get_info_location());

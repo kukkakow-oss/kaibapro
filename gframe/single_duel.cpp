@@ -615,7 +615,8 @@ int SingleDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 			case 1:
 			case 2:
 			case 3:
-			case 5: {
+			case 5:
+			case 20: {	// Bot Theater: HINT_BOT_CHAIN, for the activating player
 				NetServer::SendBufferToPlayer(players[player], STOC_GAME_MSG, offset, pbuf - offset);
 				break;
 			}
