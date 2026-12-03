@@ -1,29 +1,51 @@
 # Speech bubbles (Bot Theater)
 
 In bot rooms there's no chat during the duel: each bot's line comes up in a speech bubble,
-only as big as its words, for a few seconds (longer for a long line) before it fades. A line
-said while another is showing in the same place waits a moment for it.
+only as big as its words, for a few seconds (longer for a long line) before it fades.
 
-- **One-on-one and match duels:** the bubble hangs under the speaker's portrait (the near
-  player's at the top left, the far player's at the top right), one bubble each side.
+**Speaker places.** Each bubble comes up in a speaker place on the screen, and a place shows
+one line at a time:
+
+- **One-on-one and match duels:** one place each side, under the speaker's portrait (the near
+  player's at the top left, the far player's at the top right).
 - **Tag duels:** each side of the screen has two portraits, one from each team (the far team's
-  on top). Both use the same bubble, hanging under the bottom portrait, one bubble each side at a
-  time. For the bottom portrait the tail points straight up at it; for the top one it comes out
-  of the bubble's outer top corner and runs up beside the bottom portrait to the top one's outer
-  side. At the end of a tag duel only two players speak, one each side: the player whose turn
-  it is (for their team) and, from the other team, the player on the other side of the screen
-  (WindBot's `TagEndSpeaker`). The partners also hand over to each other: when a team's first
-  player ends their turn they say an "endturn" line (as they go to the End Phase, so it shows
-  before the hands switch), and when its second player starts theirs
-  they say a "newturn" line. With clockwise turns each team plays twice in a row after the first
-  turn, so the first player is whoever plays the first of the two (the duel's opening turn is
-  played alone and gets neither line); in the usual order it's whoever played the team's first
-  turn (the bots work out the order at turn 2, so the duel's opening turn gets no line here either).
-- **{3} in any line** is the speaker's tag partner (in duels with no partners, a line without {3}
-  is said instead if the list has one, else "my partner").
-- **Four-player duels:** each player's bubble comes from their portrait (FOUR_PLAYER.md).
-- **Five-a-side:** the speaker's name, picture and bubble beside the field, one speaker per team
+  on top), and the two share that side's place: the bubble hangs under the bottom portrait.
+  For the bottom portrait the tail points straight up at it; for the top one it comes out of
+  the bubble's outer top corner, runs up beside the bottom portrait and bends in to point at
+  the top one's outer side. The top portrait's bubble is tinted blue, so the far team's lines
+  look different from the near team's.
+- **Four-player duels:** one place per player, the bubble coming from their portrait
+  (FOUR_PLAYER.md).
+- **Five-a-side:** one place per team, beside the field, with the speaker's name and picture
   (FIVE_A_SIDE.md).
+
+**What the bots say.** A summon line whenever they summon a monster, an attack line whenever
+they declare an attack ("welcome" for a direct attack, "attack" for an attack on a monster),
+"newturn" and "endturn" lines as their turn starts and ends, and at the end of the duel a
+defeat line ("ondirectattack") and a victory line ("directattack"). The summon, attack and turn
+lines are only shown if their speaker place is free: if a line is still showing there (or
+waiting), they're skipped. Defeat and victory lines are never skipped: they wait a moment for
+the line showing.
+
+- **Turn lines:** the player whose turn it is says a "newturn" line as it starts (not on the
+  duel's first turn) and an "endturn" line as they go to the End Phase (so it shows before the
+  next player's turn starts). In tag duels the partners hand over to each other instead: when a
+  team's first player ends their turn they say an "endturn" line, and when its second player
+  starts theirs they say a "newturn" line. With clockwise turns each team plays twice in a row
+  after the first turn, so the first player is whoever plays the first of the two (the duel's
+  opening turn is played alone and gets neither line); in the usual order it's whoever played
+  the team's first turn (the bots work out the order at turn 2, so the duel's opening turn gets
+  no line here either).
+- **{3}:** in a "newturn" line, the player who played the turn before; in an "endturn" line,
+  the player who plays next (with clockwise tag turns, that's the partner either way); in any
+  other line, the speaker's tag partner (in duels with no partners, a line without {3} is said
+  instead if the list has one, else "my partner").
+- **At the end of a tag duel** only two players speak, one each side: the player whose turn it
+  is (for their team) and, from the other team, the player on the other side of the screen
+  (WindBot's `TagEndSpeaker`).
+
+How it works: WindBot starts a line that may be skipped with character 1, which the game takes
+off before showing it.
 
 Code: `Game::ShowTwoBubble` / `DrawTwoBubbles` (two-player and tag), `ShowFourBubble` /
 `DrawFourBubbles`, `ShowFiveBubble` / `DrawFiveSpeakers` in `gframe/drawing.cpp`; the chat

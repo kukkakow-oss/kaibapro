@@ -2157,8 +2157,11 @@ void Game::DrawMisc4() {
 long long Game::NowMs() {
 	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-void Game::ShowFourBubble(int seat, const wchar_t* text) {
+void Game::ShowFourBubble(int seat, const wchar_t* text, bool skippable) {
 	if(seat < 0 || seat > 3 || !text || !text[0])
+		return;
+	if(skippable && (!fourBubbleQueue[seat].empty()
+			|| (!fourBubbleText[seat].empty() && NowMs() - fourBubbleStart[seat] < FOUR_BUBBLE_MS + FOUR_BUBBLE_FADE_MS)))
 		return;
 	if(fourBubbleQueue[seat].size() >= FOUR_BUBBLE_QUEUE_MAX)
 		fourBubbleQueue[seat].pop_front();	// falling far behind: skip the oldest waiting line
@@ -2405,18 +2408,37 @@ irr::gui::CGUITTFont* Game::BubbleFont() {
 	return font ? font : textFont;
 }
 
-// A speech bubble with its tail anywhere: a white body (body_w x body_h, round corners, dark
-// edge) joined to a triangle (corners in tri, relative to the body's top left: two inside the
-// body, the point outside it). The picture covers both, in the top left corner of a power-of-two
-// texture; *ox, *oy is where it starts relative to the body's top left (0 or less).
+// Signed distance from a point to a polygon (negative inside): corners in order, any shape whose
+// edges don't cross.
+static float PolygonDistance(float px, float py, const float (*pts)[2], int n) {
+	float d = 1e9f;
+	bool inside = false;
+	for(int i = 0, j = n - 1; i < n; j = i++) {
+		const float* a = pts[j];
+		const float* b = pts[i];
+		float ex = b[0] - a[0], ey = b[1] - a[1], vx = px - a[0], vy = py - a[1];
+		float len2 = ex * ex + ey * ey;
+		float h = len2 > 0 ? Clamp01((vx * ex + vy * ey) / len2) : 0.0f;
+		float qx = vx - ex * h, qy = vy - ey * h;
+		d = std::min(d, qx * qx + qy * qy);
+		if((a[1] > py) != (b[1] > py) && px < a[0] + (py - a[1]) * ex / ey)
+			inside = !inside;
+	}
+	return inside ? -std::sqrt(d) : std::sqrt(d);
+}
+// A speech bubble with its tail anywhere: a body (body_w x body_h, round corners, dark edge,
+// filled with fill) joined to a tail (the n corners of a polygon, relative to the body's top
+// left: the first and last inside the body, the rest making the tail outside it). The picture
+// covers both, in the top left corner of a power-of-two texture; *ox, *oy is where it starts
+// relative to the body's top left (0 or less).
 static irr::video::ITexture* MakeBubbleTo(irr::video::IVideoDriver* driver, int body_w, int body_h, int radius,
-		const float tri[3][2], const char* name, int* ox, int* oy) {
+		const float (*tail)[2], int n, irr::video::SColor fill, const char* name, int* ox, int* oy) {
 	float minx = 0, miny = 0, maxx = (float)body_w, maxy = (float)body_h;
-	for(int i = 0; i < 3; ++i) {
-		minx = std::min(minx, tri[i][0] - 2);
-		miny = std::min(miny, tri[i][1] - 2);
-		maxx = std::max(maxx, tri[i][0] + 2);
-		maxy = std::max(maxy, tri[i][1] + 2);
+	for(int i = 0; i < n; ++i) {
+		minx = std::min(minx, tail[i][0] - 2);
+		miny = std::min(miny, tail[i][1] - 2);
+		maxx = std::max(maxx, tail[i][0] + 2);
+		maxy = std::max(maxy, tail[i][1] + 2);
 	}
 	*ox = (int)std::floor(minx);
 	*oy = (int)std::floor(miny);
@@ -2435,10 +2457,12 @@ static irr::video::ITexture* MakeBubbleTo(irr::video::IVideoDriver* driver, int 
 			float qx = std::fabs(px - cx) - hx, qy = std::fabs(py - cy) - hy;
 			float ux = std::max(qx, 0.0f), uy = std::max(qy, 0.0f);
 			float body = std::sqrt(ux * ux + uy * uy) + std::min(std::max(qx, qy), 0.0f) - r;
-			float d = std::min(body, TriangleDistance(px, py, tri));
+			float d = std::min(body, PolygonDistance(px, py, tail, n));
 			float cover = Clamp01(0.5f - d);
 			float ink = Clamp01(d + edge + 0.5f);
-			int red = (int)(250 + (40 - 250) * ink), green = (int)(250 + (40 - 250) * ink), blue = (int)(244 + (52 - 244) * ink);
+			int red = (int)(fill.getRed() + (40 - (int)fill.getRed()) * ink);
+			int green = (int)(fill.getGreen() + (40 - (int)fill.getGreen()) * ink);
+			int blue = (int)(fill.getBlue() + (52 - (int)fill.getBlue()) * ink);
 			img->setPixel(x, y, irr::video::SColor((irr::u32)(cover * 255), red, green, blue));
 		}
 	}
@@ -2448,10 +2472,13 @@ static irr::video::ITexture* MakeBubbleTo(irr::video::IVideoDriver* driver, int 
 }
 
 // Bot Theater, one-on-one, match and tag duels: speech bubbles, one per side of the screen.
-void Game::ShowTwoBubble(int column, int row, const wchar_t* text) {
+void Game::ShowTwoBubble(int column, int row, const wchar_t* text, bool skippable) {
 	if(column < 0 || column > 1 || !text || !text[0])
 		return;
 	auto& queue = twoBubbleQueue[column];
+	if(skippable && (!queue.empty() || (!twoBubble[column].text.empty()
+			&& NowMs() - twoBubbleStart[column] < twoBubbleMs[column] + FOUR_BUBBLE_FADE_MS)))
+		return;
 	if(queue.size() >= FOUR_BUBBLE_QUEUE_MAX)
 		queue.pop_front();
 	TwoLine line;
@@ -2495,8 +2522,9 @@ bool Game::TwoBubblesShowing() {
 // Each side's bubble hangs under its portraits (in a tag duel, under the bottom one of the two),
 // lined up with their outer edge, and grows towards the middle. Its tail points up at the
 // middle of the bottom portrait, or, when the top portrait of a tag duel speaks, it comes out of
-// the bubble's outer top corner and runs up beside the bottom portrait to the top one's outer
-// side.
+// the bubble's outer top corner, runs up beside the bottom portrait and bends in to point at the
+// top one's outer side; that bubble is tinted blue, so the far team's lines (top portraits) and
+// the near team's (bottom ones) look different.
 void Game::DrawTwoBubbles() {
 	struct Shape {
 		irr::video::ITexture* tex = nullptr;
@@ -2545,7 +2573,8 @@ void Game::DrawTwoBubbles() {
 		int body_left = column == 0 ? low.UpperLeftCorner.X - margin : low.LowerRightCorner.X + margin - body_w;
 		body_left = std::max(0, std::min(body_left, (int)window_size.Width - body_w));
 		int r = line_h * 4 / 5;
-		float tri[3][2];
+		float tri[5][2];
+		int corners = 3;
 		if(!upper) {
 			// straight up to the middle of the portrait's bottom edge
 			float tip_x = (float)((speaker.UpperLeftCorner.X + speaker.LowerRightCorner.X) / 2 - body_left);
@@ -2559,24 +2588,37 @@ void Game::DrawTwoBubbles() {
 			tri[2][1] = r * 0.7f;
 		} else {
 			// out of the outer top corner, up beside the bottom portrait (never reaching in past its
-			// outer edge, margin in from the bubble's) to the middle of the top one's outer side
+			// outer edge, margin in from the bubble's), then a bend in to a point at the top one's
+			// outer side, a little above its middle
 			float out_x = column == 0 ? 0.0f : (float)body_w;	// the bubble's outer edge
 			float dir = column == 0 ? 1.0f : -1.0f;				// inwards
 			int in_from = column == 0 ? low.UpperLeftCorner.X - body_left : body_left + body_w - low.LowerRightCorner.X;
 			float room = (float)std::max(4, in_from);	// from the bubble's outer edge to the portraits'
-			tri[0][0] = out_x + dir * room * 0.4f;
-			tri[0][1] = (float)((speaker.UpperLeftCorner.Y + speaker.LowerRightCorner.Y) / 2 - body_top);
-			tri[1][0] = out_x + dir * 2.0f;
-			tri[1][1] = r * 0.9f;
-			tri[2][0] = out_x + dir * room * 0.85f;
-			tri[2][1] = 1.5f;
+			float top_y = (float)(speaker.UpperLeftCorner.Y - body_top), bottom_y = (float)(speaker.LowerRightCorner.Y - body_top);
+			float height = bottom_y - top_y;
+			float spine = room * 0.45f;					// the middle of the part going up
+			float half = std::max(2.5f, room * 0.16f);	// half its width at the bend
+			float bend_y = bottom_y - height * 0.2f;
+			auto corner = [&](int i, float in, float y) {
+				tri[i][0] = out_x + dir * in;
+				tri[i][1] = y;
+			};
+			corner(0, 2.0f, r * 0.9f);						// the base, in the bubble's corner
+			corner(1, spine - half, bend_y);				// the bend, outer side
+			corner(2, room - 1.0f, top_y + height * 0.45f);	// the point, at the top portrait
+			corner(3, spine + half, bend_y + half * 2.2f);	// the bend, inner side
+			corner(4, room * 0.87f, 1.5f);					// the base, inner end
+			corners = 5;
 		}
-		int key = (int)tri[0][0] * 7919 + (int)tri[0][1] * 104729 + (upper ? 1 : 0) + r * 31;
+		int key = (upper ? 1 : 0) + r * 31;
+		for(int i = 0; i < corners; ++i)
+			key = key * 131 + (int)tri[i][0] * 7919 + (int)tri[i][1] * 104729;
 		Shape& sh = made[column];
 		if(!sh.tex || sh.body_w != body_w || sh.body_h != body_h || sh.key != key) {
 			if(sh.tex)
 				driver->removeTexture(sh.tex);
-			sh.tex = MakeBubbleTo(driver, body_w, body_h, r, tri, names[column], &sh.ox, &sh.oy);
+			irr::video::SColor fill = upper ? irr::video::SColor(255, 222, 234, 252) : irr::video::SColor(255, 250, 250, 244);
+			sh.tex = MakeBubbleTo(driver, body_w, body_h, r, tri, corners, fill, names[column], &sh.ox, &sh.oy);
 			sh.body_w = body_w;
 			sh.body_h = body_h;
 			sh.key = key;
@@ -2584,7 +2626,7 @@ void Game::DrawTwoBubbles() {
 		if(sh.tex) {
 			int w = 0, h = 0;
 			float maxx = (float)body_w, maxy = (float)body_h;
-			for(int i = 0; i < 3; ++i) {
+			for(int i = 0; i < corners; ++i) {
 				maxx = std::max(maxx, tri[i][0] + 2);
 				maxy = std::max(maxy, tri[i][1] + 2);
 			}
@@ -2605,10 +2647,14 @@ void Game::DrawTwoBubbles() {
 // beside the field (the far team's at the top, the near team's at the bottom), one line per team
 // at a time; the team's next line waits until the one showing has been up for
 // FOUR_BUBBLE_MIN_MS, and a line stays up longer the longer it is.
-void Game::ShowFiveBubble(int place, const wchar_t* text) {
+void Game::ShowFiveBubble(int place, const wchar_t* text, bool skippable) {
 	if(place < 0 || place >= 10 || !text || !text[0])
 		return;
-	auto& queue = fiveBubbleQueue[place / 5];
+	int side = place / 5;
+	auto& queue = fiveBubbleQueue[side];
+	if(skippable && (!queue.empty() || (!fiveBubble[side].text.empty()
+			&& NowMs() - fiveBubbleStart[side] < fiveBubbleMs[side] + FOUR_BUBBLE_FADE_MS)))
+		return;
 	if(queue.size() >= FOUR_BUBBLE_QUEUE_MAX)
 		queue.pop_front();	// falling far behind: skip the oldest waiting line
 	FiveLine line;

@@ -915,6 +915,13 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		const int chat_msg_len = chat_msg_size / sizeof(uint16_t);
 		if (chat_msg[chat_msg_len - 1] != 0)
 			return;
+		// Bot Theater: a bot's line that may be left out (a summon, attack or turn line) starts with
+		// character 1; it's only shown if nothing is showing or waiting in the speaker's place.
+		bool skippable = false;
+		if(chat_msg_len > 1 && chat_msg[0] == 1) {
+			std::memmove(chat_msg, chat_msg + 1, (chat_msg_len - 1) * sizeof(uint16_t));
+			skippable = true;
+		}
 		int player = chat_player_type;
 		auto play_sound = false;
 		if(mainGame->dInfo.isFive && FiveSeat(player) >= 0) {
@@ -926,7 +933,7 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 			BufferIO::CopyCharArray(chat_msg, text);
 			mainGame->gMutex.lock();
 			if(mainGame->dInfo.isStarted)
-				botTheater.OnFiveChat(FiveSeat(player), text);
+				botTheater.OnFiveChat(FiveSeat(player), text, skippable);
 			else {
 				std::wstring line = mainGame->gameConf.hide_player_name ? L"[********]" : five_names[FiveSeat(player)];
 				line += L": ";
@@ -944,7 +951,7 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 			wchar_t text[LEN_CHAT_MSG];
 			BufferIO::CopyCharArray(chat_msg, text);
 			mainGame->gMutex.lock();
-			mainGame->ShowFourBubble(player, text);
+			mainGame->ShowFourBubble(player, text, skippable);
 			mainGame->gMutex.unlock();
 			break;
 		}
@@ -981,7 +988,7 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 			int column = tag ? (side == 0 ? member : 1 - member) : side;
 			int row = (tag && side == 1) ? 0 : 1;
 			mainGame->gMutex.lock();
-			mainGame->ShowTwoBubble(column, row, text);
+			mainGame->ShowTwoBubble(column, row, text, skippable);
 			mainGame->gMutex.unlock();
 			break;
 		}

@@ -159,13 +159,15 @@ Tick Tournament in the host window with Duel Mode set to one of these (the bot s
   their name box towards the middle of the screen (below a top corner's box, above a bottom
   corner's), its tail slanting to their portrait, for three seconds, then fades. Each bubble is
   just big enough for its line; the top corners' bubbles grow downwards and the bottom corners'
-  upwards (in a narrow window they may cover the edge of the side panel). A player's next line
-  waits until the one showing has been up for 1.2 seconds, so two lines close together are both
-  read. The four-player WindBot (lines from `Dialogs/4ffa.json`) only says these: a summon
-  line the first time it summons in a turn; the first time it attacks in a turn, a "welcome"
-  line for a direct attack or an "attack" line for an attack on a monster (said when it decides
-  to attack, so it comes before the battle); an "attacked directly" line when it's knocked out;
-  and a "direct attack" line when it wins. In attack lines {0} is the attacking monster, {1} the
+  upwards (in a narrow window they may cover the edge of the side panel). The four-player
+  WindBot (lines from `Dialogs/4ffa.json`) only says these: a summon line whenever it summons;
+  a "welcome" line whenever it attacks directly or an "attack" line whenever it attacks a monster
+  (said when it decides to attack, so it comes before the battle); "newturn" and "endturn" lines
+  as its turn starts and ends ({3}: the player before, or the player next); an "attacked
+  directly" line when it's knocked out; and a "direct attack" line when it wins. The summon,
+  attack and turn lines are skipped if the player's bubble is still showing (or a line is
+  waiting); the last two wait until the one showing has been up for 1.2 seconds
+  (SPEECH_BUBBLES.md). In attack lines {0} is the attacking monster, {1} the
   monster attacked (the player, for a direct attack) and {2} the player attacked or whose
   monster is attacked; in the knock-out line {1} is the bot itself and {2} the player who
   knocked it out (whose monster attacked it directly, or else whose turn it is), and in the

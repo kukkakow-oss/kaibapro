@@ -851,10 +851,10 @@ void BotTheater::OnFiveSwap(int side) {
 
 // Five-a-side: a player's chat line (by lobby seat), said in a speech bubble from their picture
 // beside the field. GUI lock held.
-void BotTheater::OnFiveChat(int seat, const wchar_t* text) {
+void BotTheater::OnFiveChat(int seat, const wchar_t* text, bool skippable) {
 	for(int place = 0; place < 10; ++place) {
 		if(mainGame->dInfo.seat5[place] == seat) {
-			mainGame->ShowFiveBubble(place, text);
+			mainGame->ShowFiveBubble(place, text, skippable);
 			return;
 		}
 	}

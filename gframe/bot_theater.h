@@ -117,7 +117,7 @@ public:
 	void LoadFourAvatars();		// four players: each seat's portrait, by name
 	void LoadFiveAvatars();		// five-a-side: each player's portrait, by name (by place)
 	void OnFiveSwap(int side);	// five-a-side: the side's next member has taken over
-	void OnFiveChat(int seat, const wchar_t* text);	// five-a-side: a player's chat line
+	void OnFiveChat(int seat, const wchar_t* text, bool skippable);	// five-a-side: a player's chat line
 	void SetTurnPlayer(int local_player);
 	const wchar_t* TurnText() const;
 	void DrawInfoBorder() const;

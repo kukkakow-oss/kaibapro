@@ -217,7 +217,9 @@ public:
 	int LpFrames() const { return dInfo.isFourPlayer ? FOUR_LP_FRAMES : 10; }
 	static constexpr size_t FOUR_BUBBLE_QUEUE_MAX = 3;
 	static long long NowMs();
-	void ShowFourBubble(int seat, const wchar_t* text);
+	// skippable: a bot's summon, attack or turn line, said only if nothing is showing (or waiting)
+	// in the speaker's place; other lines wait their turn. The same in ShowTwoBubble and ShowFiveBubble.
+	void ShowFourBubble(int seat, const wchar_t* text, bool skippable = false);
 	void ClearFourBubbles();
 	void NextFourBubbles();
 	bool FourBubblesShowing();
@@ -312,7 +314,7 @@ public:
 	long long fiveBubbleStart[2]{};
 	int fiveBubbleMs[2]{};		// how long it stays up (before fading)
 	std::deque<FiveLine> fiveBubbleQueue[2];
-	void ShowFiveBubble(int place, const wchar_t* text);
+	void ShowFiveBubble(int place, const wchar_t* text, bool skippable = false);
 	void ClearFiveBubbles();
 	void NextFiveBubbles();
 	bool FiveBubblesShowing();
@@ -330,7 +332,7 @@ public:
 	long long twoBubbleStart[2]{};
 	int twoBubbleMs[2]{};
 	std::deque<TwoLine> twoBubbleQueue[2];
-	void ShowTwoBubble(int column, int row, const wchar_t* text);
+	void ShowTwoBubble(int column, int row, const wchar_t* text, bool skippable = false);
 	void ClearTwoBubbles();
 	void NextTwoBubbles();
 	bool TwoBubblesShowing();

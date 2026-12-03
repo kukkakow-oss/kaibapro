@@ -61,8 +61,9 @@ four-player WindBot.
   panel and the field: the far team's speaker at the top, the bubble hanging below the picture,
   and the near team's at the bottom, the bubble rising above it. Each bubble is only as big as
   its words need, and stays up a little longer for a long line. Each team has one speaker at a
-  time (a teammate's line waits a moment for the one showing), so two players talk at once only
-  when they're on different teams. Before the duel, in the lobby, chat shows as usual.
+  time (a summon, attack or turn line from a teammate is skipped while the one showing is up,
+  and a victory or defeat line waits a moment for it), so two players talk at once only when
+  they're on different teams (SPEECH_BUBBLES.md). Before the duel, in the lobby, chat shows as usual.
 - Field Spells show as in two-player duels.
 - Replays: the replay records all ten names and decks (replay flag `REPLAY_FIVE`, 0x80), and
   plays back with the same display, turn frame and column wash included. The Swap button turns
