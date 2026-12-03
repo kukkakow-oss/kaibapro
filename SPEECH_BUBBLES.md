@@ -40,6 +40,10 @@ the line showing.
   the player who plays next (with clockwise tag turns, that's the partner either way); in any
   other line, the speaker's tag partner (in duels with no partners, a line without {3} is said
   instead if the list has one, else "my partner").
+- **Who the lines name in tag duels:** as in five-a-side, the opponent directly across from the
+  speaker (the other team's player whose portrait is on the same side of the screen): in attack
+  lines (with split zones, an attack on a monster names the owner of its half), in {2} of the
+  turn lines, and in the victory and defeat lines.
 - **At the end of a tag duel** only two players speak, one each side: the player whose turn it
   is (for their team) and, from the other team, the player on the other side of the screen
   (WindBot's `TagEndSpeaker`).
