@@ -66,6 +66,9 @@ picked at random.
     Normal, Continuous or Equip Spell activated after being Set. The game tells the activating bot what kind of activation it is (whether a
     card is being activated, from the hand, and whether it's a Quick Effect: `HINT_BOT_CHAIN`
     in the rules engine, sent to that player only).
+- **Short monster names:** in "attack", "directattack", "monstereffect" and "quickeffect" lines,
+  {0} (the monster) is its name only up to the first comma ("Albaz, attack!" for "Albaz, the
+  Ashened").
 - **{3}:** in a "newturn" line, the player who played the turn before; in an "endturn" line,
   the player who plays next (with clockwise tag turns, that's the partner either way); in any
   other line, the speaker's tag partner (in duels with no partners, a line without {3} is said
