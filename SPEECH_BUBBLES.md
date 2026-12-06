@@ -82,6 +82,11 @@ picked at random.
   is (for their team) and, from the other team, the player on the other side of the screen
   (WindBot's `TagEndSpeaker`).
 
+If `Dialogs/4ffa.json` has a mistake (a missing comma, or a `"` inside a line: write it as `\"`
+or use `'`), the bots still follow these rules but use the standard WindBot lines, and each
+bot's log (in the WindBot folder, named after its deck) says which line of the file the mistake
+is on.
+
 How it works: WindBot starts a line that may be skipped with character 1, which the game takes
 off before showing it.
 
