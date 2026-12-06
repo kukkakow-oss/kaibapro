@@ -69,7 +69,11 @@ picked at random.
     in the rules engine, sent to that player only).
 - **Short monster names:** in "attack", "directattack", "monstereffect" and "quickeffect" lines,
   {0} (the monster) is its name only up to the first comma ("Albaz, attack!" for "Albaz, the
-  Ashened").
+  Ashened"), or with no comma, up to "the" when that's the first word starting with a small
+  letter ("Maestroke" for "Maestroke the Symphony Djinn"; "Keeper of the Shrine" stays whole).
+  A few names that would read oddly cut short stay whole (WindBot's `KeepWholeName`: Beyond the
+  Pendulum, Exceed the Pendulum, Confronting the "C", the three "... From the Underworld"
+  monsters, Soaring Eagle Above the Searing Land, The Shadow Who Controls the Dark).
 - **{3}:** in a "newturn" line, the player who played the turn before; in an "endturn" line,
   the player who plays next (with clockwise tag turns, that's the partner either way); in any
   other line, the speaker's tag partner (in duels with no partners, a line without {3} is said
