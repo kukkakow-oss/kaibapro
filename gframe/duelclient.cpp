@@ -15,8 +15,8 @@ namespace ygo {
 
 // The name of a room's duel mode (Bot Theater adds the four-player free-for-all).
 static const wchar_t* ModeName(int mode) {
-	if(mode == MODE_FOUR)
-		return L"Free-for-all (4 players)";
+	if(mode == MODE_FOUR)	// (our own Bot Theater room knows if it's Speed Square)
+		return (botTheater.active && botTheater.FfaFormat() == 4) ? L"Speed Square (4 players)" : L"Free-for-all (4 players)";
 	if(mode == MODE_FIVE)
 		return L"Five-a-side (10 players)";
 	if(mode < 0 || mode > MODE_TAG)
