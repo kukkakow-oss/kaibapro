@@ -2184,12 +2184,18 @@ int32_t field::process_idle_command(uint16_t step) {
 			card* pcard = eset[i]->get_handler();
 			if(!eset[i]->check_count_limit(infos.turn_player))
 				continue;
-			if(pcard->current.controler != infos.turn_player && !eset[i]->is_flag(EFFECT_FLAG_BOTH_SIDE))
+			// Speed Square: a Pendulum Scale someone else placed in a corner the turn player
+			// shares counts as being in the turn player's Pendulum Zone
+			bool shared_scale = pcard->current.controler != infos.turn_player && in_own_pzone(pcard, infos.turn_player);
+			if(pcard->current.controler != infos.turn_player && !eset[i]->is_flag(EFFECT_FLAG_BOTH_SIDE) && !shared_scale)
 				continue;
 			effect* oreason = core.reason_effect;
 			uint8_t op = core.reason_player;
+			uint8_t ouser = core.proc_user;
 			core.reason_effect = eset[i];
-			core.reason_player = pcard->current.controler;
+			core.reason_player = shared_scale ? infos.turn_player : pcard->current.controler;
+			if(shared_scale)
+				core.proc_user = infos.turn_player;
 			save_lp_cost();
 			pduel->lua->add_param(eset[i], PARAM_TYPE_EFFECT);
 			pduel->lua->add_param(pcard, PARAM_TYPE_CARD);
@@ -2198,6 +2204,7 @@ int32_t field::process_idle_command(uint16_t step) {
 			restore_lp_cost();
 			core.reason_effect = oreason;
 			core.reason_player = op;
+			core.proc_user = ouser;
 		}
 		core.repositionable_cards.clear();
 		for(auto& pcard : player[infos.turn_player].list_mzone) {
@@ -4601,6 +4608,7 @@ int32_t field::solve_chain(uint16_t step, uint32_t chainend_arg1, uint32_t chain
 		}
 		core.special_summoning.clear();
 		core.equiping_cards.clear();
+		core.full_field_sent.clear();
 		return FALSE;
 	}
 	case 5: {

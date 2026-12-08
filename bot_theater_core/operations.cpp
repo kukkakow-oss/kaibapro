@@ -3199,7 +3199,8 @@ int32_t field::special_summon_step(uint16_t step, group* targets, card* target, 
 			return FALSE;
 		}
 		if(get_useable_count(target, playerid, LOCATION_MZONE, target->summon_player, LOCATION_REASON_TOFIELD, zone) <= 0) {
-			if(target->current.location != LOCATION_GRAVE)
+			// (Speed Square full-field rule: a Token with no zone just isn't created)
+			if(target->current.location != LOCATION_GRAVE && !(speed_square() && target->current.location == 0))
 				core.unable_tofield_set.insert(target);
 			core.units.begin()->step = 4;
 			return FALSE;
@@ -4518,6 +4519,8 @@ int32_t field::move_to_field(uint16_t step, card* target, uint32_t enable, uint3
 				flag |= 0x100U << get_pzone_sequence(1);
 			if(!flag) {
 				core.units.begin()->step = 3;
+				if(full_field_relief())
+					core.full_field_sent.insert(target);
 				if(target->current.location != LOCATION_GRAVE)
 					send_to(target, 0, REASON_RULE, PLAYER_NONE, PLAYER_NONE, LOCATION_GRAVE, 0, POS_FACEUP);
 				return FALSE;
@@ -4541,6 +4544,8 @@ int32_t field::move_to_field(uint16_t step, card* target, uint32_t enable, uint3
 			}
 			if(ct <= 0) {
 				core.units.begin()->step = 3;
+				if(full_field_relief())
+					core.full_field_sent.insert(target);
 				if(target->current.location != LOCATION_GRAVE)
 					send_to(target, 0, REASON_RULE, PLAYER_NONE, PLAYER_NONE, LOCATION_GRAVE, 0, POS_FACEUP);
 				return FALSE;

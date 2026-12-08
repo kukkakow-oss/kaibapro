@@ -1947,7 +1947,10 @@ int32_t scriptlib::duel_get_location_count(lua_State *L) {
 	if(lua_gettop(L) >= 5)
 		zone = (uint32_t)lua_tointeger(L, 5);
 	uint32_t list = 0;
-	lua_pushinteger(L, pduel->game_field->get_useable_count(nullptr, playerid, location, uplayer, reason, zone, &list));
+	int32_t count = pduel->game_field->get_useable_count(nullptr, playerid, location, uplayer, reason, zone, &list);
+	if(reason == LOCATION_REASON_TOFIELD)
+		count = pduel->game_field->full_field_count(count, playerid, location, zone);
+	lua_pushinteger(L, count);
 	lua_pushinteger(L, list);
 	return 2;
 }
@@ -1996,7 +1999,10 @@ int32_t scriptlib::duel_get_mzone_count(lua_State *L) {
 	if(lua_gettop(L) >= 5)
 		zone = (uint32_t)lua_tointeger(L, 5);
 	uint32_t list = 0;
-	lua_pushinteger(L, pduel->game_field->get_useable_count(nullptr, playerid, LOCATION_MZONE, uplayer, reason, zone, &list));
+	int32_t count = pduel->game_field->get_useable_count(nullptr, playerid, LOCATION_MZONE, uplayer, reason, zone, &list);
+	if(reason == LOCATION_REASON_TOFIELD)
+		count = pduel->game_field->full_field_count(count, playerid, LOCATION_MZONE, zone);
+	lua_pushinteger(L, count);
 	lua_pushinteger(L, list);
 	if(swapped) {
 		for(int32_t p = 0; p < pduel->game_field->player_count; p++) {
@@ -2051,7 +2057,10 @@ int32_t scriptlib::duel_get_szone_count(lua_State *L) {
 	if(lua_gettop(L) >= 5)
 		zone = (uint32_t)lua_tointeger(L, 5);
 	uint32_t list = 0;
-	lua_pushinteger(L, pduel->game_field->get_useable_count(nullptr, playerid, LOCATION_SZONE, uplayer, reason, zone, &list));
+	int32_t count = pduel->game_field->get_useable_count(nullptr, playerid, LOCATION_SZONE, uplayer, reason, zone, &list);
+	if(reason == LOCATION_REASON_TOFIELD)
+		count = pduel->game_field->full_field_count(count, playerid, LOCATION_SZONE, zone);
+	lua_pushinteger(L, count);
 	lua_pushinteger(L, list);
 	if(swapped) {
 		for(int32_t p = 0; p < pduel->game_field->player_count; p++) {
@@ -2121,7 +2130,7 @@ int32_t scriptlib::duel_get_location_count_fromex(lua_State *L) {
 	if(lua_gettop(L) >= 5)
 		zone = (uint32_t)lua_tointeger(L, 5);
 	uint32_t list = 0;
-	lua_pushinteger(L, pduel->game_field->get_useable_count_fromex(scard, playerid, uplayer, zone, &list));
+	lua_pushinteger(L, pduel->game_field->full_field_count(pduel->game_field->get_useable_count_fromex(scard, playerid, uplayer, zone, &list), playerid, LOCATION_MZONE, zone));
 	lua_pushinteger(L, list);
 	if(swapped) {
 		for(int32_t p = 0; p < pduel->game_field->player_count; p++) {
@@ -2155,7 +2164,7 @@ int32_t scriptlib::duel_get_usable_mzone_count(lua_State *L) {
 	int32_t limit = pduel->game_field->get_mzone_limit(playerid, uplayer, LOCATION_REASON_TOFIELD);
 	if(count > limit)
 		count = limit;
-	lua_pushinteger(L, count);
+	lua_pushinteger(L, pduel->game_field->full_field_count(count, playerid, LOCATION_MZONE));
 	return 1;
 }
 int32_t scriptlib::duel_get_linked_group(lua_State *L) {
@@ -2218,7 +2227,10 @@ int32_t scriptlib::duel_check_location(lua_State *L) {
 	duel* pduel = interpreter::get_duel_info(L);
 	// Card scripts use this to check a zone is free before placing a card there, so it
 	// follows the split-zone tag rule too (no effect when the rule is off).
-	lua_pushboolean(L, pduel->game_field->is_location_useable_split(playerid, location, sequence, playerid));
+	bool free = pduel->game_field->is_location_useable_split(playerid, location, sequence, playerid);
+	if(location == LOCATION_PZONE && pduel->game_field->full_field_relief())
+		free = true;	// Speed Square full-field rule: a Pendulum Scale with no zone goes to the GY
+	lua_pushboolean(L, free);
 	return 1;
 }
 int32_t scriptlib::duel_get_current_chain(lua_State *L) {
@@ -2536,6 +2548,15 @@ int32_t scriptlib::duel_adjust_all(lua_State* L) {
  * \param playerid
  * \return Group
  */
+/**
+ * \brief Duel.IsSpeedSquare (Bot Theater): whether this is a Speed Square duel.
+ * \return boolean
+ */
+int32_t scriptlib::duel_is_speed_square(lua_State *L) {
+	duel* pduel = interpreter::get_duel_info(L);
+	lua_pushboolean(L, pduel->game_field->speed_square());
+	return 1;
+}
 int32_t scriptlib::duel_get_shared_corner_group(lua_State *L) {
 	check_param_count(L, 1);
 	int32_t playerid = get_player(L, 1);
@@ -5012,6 +5033,7 @@ static const struct luaL_Reg duellib[] = {
 	{ "AdjustAll", scriptlib::duel_adjust_all },
 	{ "GetFieldGroup", scriptlib::duel_get_field_group },
 	{ "GetSharedCornerGroup", scriptlib::duel_get_shared_corner_group },
+	{ "IsSpeedSquare", scriptlib::duel_is_speed_square },
 	{ "GetFieldGroupCount", scriptlib::duel_get_field_group_count },
 	{ "GetDecktopGroup", scriptlib::duel_get_decktop_group },
 	{ "GetExtraTopGroup", scriptlib::duel_get_extratop_group },

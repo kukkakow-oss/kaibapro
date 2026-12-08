@@ -141,6 +141,51 @@ int main(int argc, char** argv) {
 	check(f->is_location_useable(1, LOCATION_MZONE, 0), "the other corner is free");
 	check(!f->is_location_useable(2, LOCATION_MZONE, 5), "a used Extra Monster Zone is used for both neighbours");
 	end_duel(pd);
+
+	// Speed Square: 3 Main Monster Zones (1-3) on the inner ring, Extra Monster Zones (5, 6) at its
+	// sides, Pendulum Zones (Spell & Trap Zones 0 and 4) in the corners of the middle ring.
+	pd = create_duel(2);
+	set_player_count(pd, 4);
+	for (int p = 0; p < 4; ++p)
+		set_player_info(pd, p, 8000, 0, 1);
+	f = ((duel*)pd)->game_field;
+	f->core.duel_rule = 5;
+	f->core.duel_options |= DUEL_SPEED_SQUARE;
+	check(!f->is_location_useable(0, LOCATION_MZONE, 0) && !f->is_location_useable(0, LOCATION_MZONE, 4), "ss: no Monster Zones 0 and 4");
+	check(!f->is_location_useable(0, LOCATION_SZONE, 0) && !f->is_location_useable(0, LOCATION_SZONE, 4), "ss: Spell & Trap Zones 0 and 4 are Pendulum Zones only");
+	// LEFT and RIGHT from player 0's centre zone: its two corners, one of them filled by player 1 (its zone 3).
+	new_card(pd, 5329790, 0, 0, LOCATION_MZONE, 2, POS_FACEUP_ATTACK);	// Protocol Gardna (LEFT, RIGHT)
+	new_card(pd, 32864, 1, 1, LOCATION_MZONE, 3, POS_FACEUP_ATTACK);
+	card* centre = f->player[0].list_mzone[2];
+	card* left_corner = f->player[1].list_mzone[3];
+	check(centre && left_corner, "ss: cards placed");
+	check(!f->is_location_useable(0, LOCATION_MZONE, 1), "ss: player 0's left corner is player 1's zone 3");
+	check(!f->is_location_useable(1, LOCATION_MZONE, 6) && !f->is_location_useable(3, LOCATION_MZONE, 5), "ss: player 0's centre is player 1's zone 6 and player 3's zone 5");
+	s.clear();
+	if (centre) centre->get_linked_cards(&s);
+	check(s.size() == 1 && s.count(left_corner), "ss: LEFT/RIGHT arrows reach the corners");
+	// BOTTOM and TOP from player 0's left Extra Monster Zone: the left corners of players 0 and 2.
+	new_card(pd, 1948619, 0, 0, LOCATION_MZONE, 5, POS_FACEUP_ATTACK);	// Xtra HERO Wonder Driver (BOTTOM, TOP)
+	new_card(pd, 549481, 2, 2, LOCATION_MZONE, 3, POS_FACEUP_ATTACK);
+	card* emz = f->player[0].list_mzone[5];
+	s.clear();
+	if (emz) emz->get_linked_cards(&s);
+	check(emz && s.size() == 2 && s.count(left_corner) && s.count(f->player[2].list_mzone[3]), "ss: Extra Monster Zone arrows reach both corners");
+	check(!f->is_location_useable(1, LOCATION_MZONE, 2), "ss: player 0's left Extra Monster Zone is player 1's centre");
+	// columns: player 0's centre zone's column runs to player 2's centre zone
+	new_card(pd, 32864, 2, 2, LOCATION_MZONE, 2, POS_FACEUP_ATTACK);
+	s.clear();
+	if (centre) centre->get_column_cards(&s);
+	check(s.count(f->player[2].list_mzone[2]) == 1 && !s.count(left_corner), "ss: the centre column runs across the field");
+	// a Pendulum Scale in player 0's left Pendulum Zone is in player 1's right one
+	card* scale = ((duel*)pd)->new_card(14105623);	// Odd-Eyes Arc Pendulum Dragon
+	scale->owner = 0;
+	f->add_card(0, scale, LOCATION_SZONE, 0, TRUE);
+	check(scale->current.location == LOCATION_SZONE && scale->current.pzone, "ss: a Pendulum Scale goes in a Pendulum Zone");
+	check(!f->is_location_useable(1, LOCATION_PZONE, 1), "ss: the shared Pendulum Zone is used for both neighbours");
+	check(f->in_own_pzone(scale, 1) && !f->in_own_pzone(scale, 2), "ss: the scale is in player 1's Pendulum Zone, not player 2's");
+	check(f->get_field_card(1, LOCATION_PZONE, 1) == scale, "ss: player 1 sees the scale as its right Pendulum Scale");
+	end_duel(pd);
 	if (!failures)
 		printf("PASS\n");
 	return failures ? 1 : 0;

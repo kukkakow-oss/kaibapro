@@ -1775,6 +1775,11 @@ int32_t card::add_effect(effect* peffect) {
 		return 0;
 	if (peffect->type & EFFECT_TYPES_TRIGGER_LIKE && is_continuous_event(peffect->code))
 		return 0;
+	// Speed Square full-field rule: a card an effect tried to place as a Spell/Trap, but that went
+	// to the GY for want of a zone, stays what it is there
+	if (peffect->code == EFFECT_CHANGE_TYPE && (peffect->type & EFFECT_TYPE_SINGLE) && !(current.location & LOCATION_ONFIELD)
+		&& pduel->game_field->core.full_field_sent.count(this))
+		return 0;
 	// the trigger effect in phase is "once per turn" by default
 	if (peffect->get_code_type() == CODE_PHASE && peffect->code & (PHASE_DRAW | PHASE_STANDBY | PHASE_END)
 		&& peffect->type & (EFFECT_TYPE_TRIGGER_O | EFFECT_TYPE_TRIGGER_F) && !peffect->is_flag(EFFECT_FLAG_COUNT_LIMIT)) {
@@ -2912,16 +2917,24 @@ void card::filter_spsummon_procedure_g(uint8_t playerid, effect_set* peset) {
 	for (auto& peffect : proc_set) {
 		if(!peffect->is_available() || !peffect->check_count_limit(playerid))
 			continue;
-		if(current.controler != playerid && !peffect->is_flag(EFFECT_FLAG_BOTH_SIDE))
+		// Speed Square: a Pendulum Scale someone else placed in a corner playerid shares counts as
+		// being in playerid's Pendulum Zone
+		bool shared_scale = current.controler != playerid && pduel->game_field->in_own_pzone(this, playerid);
+		if(current.controler != playerid && !peffect->is_flag(EFFECT_FLAG_BOTH_SIDE) && !shared_scale)
 			continue;
 		effect* oreason = pduel->game_field->core.reason_effect;
 		uint8_t op = pduel->game_field->core.reason_player;
+		uint8_t ouser = pduel->game_field->core.proc_user;
 		pduel->game_field->core.reason_effect = peffect;
-		pduel->game_field->core.reason_player = this->current.controler;
+		pduel->game_field->core.reason_player = shared_scale ? playerid : this->current.controler;
+		if(shared_scale)
+			pduel->game_field->core.proc_user = playerid;
 		pduel->game_field->save_lp_cost();
 		pduel->lua->add_param(peffect, PARAM_TYPE_EFFECT);
 		pduel->lua->add_param(this, PARAM_TYPE_CARD);
-		if(pduel->lua->check_condition(peffect->condition, 2))
+		bool ok = pduel->lua->check_condition(peffect->condition, 2);
+		pduel->game_field->core.proc_user = ouser;
+		if(ok)
 			peset->push_back(peffect);
 		pduel->game_field->restore_lp_cost();
 		pduel->game_field->core.reason_effect = oreason;

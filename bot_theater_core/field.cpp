@@ -111,6 +111,8 @@ uint8_t field::script_opponent(uint8_t playerid) const {
 	return default_opponent(playerid);
 }
 uint8_t field::effect_view_player(effect* peffect) const {
+	if(is_player(core.proc_user) && peffect->code == EFFECT_SPSUMMON_PROC_G)
+		return core.proc_user;	// Speed Square: someone else's Pendulum Scale, used by this player
 	if(peffect->is_flag(EFFECT_FLAG_FIELD_ONLY) || !peffect->get_handler())
 		return is_player(peffect->effect_owner) ? peffect->effect_owner : infos.turn_player;
 	uint8_t p = peffect->get_handler()->current.controler;
@@ -299,6 +301,16 @@ bool field::shared_zone(uint8_t playerid, uint8_t sequence, uint8_t* other_playe
 	}
 	if(!is_player(playerid))
 		return false;
+	if(speed_square()) {
+		// Speed Square: the first other name for the zone (the centre zone and the Extra Monster
+		// Zones have two; see zone_aliases for all of them).
+		uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+		if(!zone_aliases(playerid, LOCATION_MZONE, sequence, ps, ss))
+			return false;
+		*other_player = ps[0];
+		*other_sequence = ss[0];
+		return true;
+	}
 	// Seats go clockwise; the next player sits on your left. Your left corner (zone 0) is the
 	// next player's right corner (zone 4), and your left Extra Monster Zone (5) is their right
 	// one (6).
@@ -323,6 +335,25 @@ void field::grid_frame(uint8_t playerid, int32_t* fx, int32_t* fy, int32_t* rx, 
 bool field::grid_point(uint8_t playerid, uint8_t location, uint8_t sequence, int32_t* x, int32_t* y) const {
 	int32_t fx, fy, rx, ry, a, b;
 	grid_frame(playerid, &fx, &fy, &rx, &ry);
+	if(speed_square()) {
+		// Speed Square: the Monster Zones 1-3 one step behind the centre (zone 2 straight
+		// ahead of the player, 1 and 3 the corners), the Extra Monster Zones beside the centre
+		// (the neighbours' centre zones), the Spell/Trap Zones 0-4 two steps behind.
+		if(location == LOCATION_MZONE && sequence >= 1 && sequence <= 3) {
+			a = -1;
+			b = sequence - 2;
+		} else if(location == LOCATION_MZONE && (sequence == 5 || sequence == 6)) {
+			a = 0;
+			b = (sequence == 5) ? -1 : 1;
+		} else if(location == LOCATION_SZONE && sequence <= 4) {
+			a = -2;
+			b = sequence - 2;
+		} else
+			return false;
+		*x = a * fx + b * rx;
+		*y = a * fy + b * ry;
+		return true;
+	}
 	if(location == LOCATION_MZONE && sequence <= 4) {
 		a = -2;
 		b = sequence - 2;
@@ -345,7 +376,17 @@ int32_t field::grid_zones_at(int32_t x, int32_t y, uint8_t location, uint8_t* pl
 		grid_frame(q, &fx, &fy, &rx, &ry);
 		int32_t a = x * fx + y * fy, b = x * rx + y * ry;
 		int32_t seq = -1;
-		if(location == LOCATION_MZONE) {
+		if(speed_square()) {
+			if(location == LOCATION_MZONE) {
+				if(a == -1 && b >= -1 && b <= 1)
+					seq = b + 2;
+				else if(a == 0 && (b == -1 || b == 1) && core.duel_rule >= NEW_MASTER_RULE)
+					seq = (b == -1) ? 5 : 6;
+			} else if(location == LOCATION_SZONE) {
+				if(a == -2 && b >= -2 && b <= 2)
+					seq = b + 2;
+			}
+		} else if(location == LOCATION_MZONE) {
 			if(a == -2 && b >= -2 && b <= 2)
 				seq = b + 2;
 			else if(a == -1 && (b == -1 || b == 1) && core.duel_rule >= NEW_MASTER_RULE)
@@ -486,9 +527,90 @@ int32_t field::grid_column(card* pcard, card_set* cset, uint32_t* own_mzone, uin
 	}
 	return zones;
 }
+int32_t field::zone_aliases(uint8_t playerid, uint8_t location, uint8_t sequence, uint8_t* players, uint8_t* sequences) const {
+	int32_t x, y;
+	if(player_count == 2 || !is_player(playerid) || !grid_point(playerid, location, sequence, &x, &y))
+		return 0;
+	uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+	int32_t n = grid_zones_at(x, y, location, ps, ss), count = 0;
+	for(int32_t i = 0; i < n; ++i) {
+		if(ps[i] == playerid && ss[i] == sequence)
+			continue;
+		players[count] = ps[i];
+		sequences[count] = ss[i];
+		++count;
+	}
+	return count;
+}
+card* field::alias_card(uint8_t playerid, uint8_t location, uint8_t sequence) const {
+	uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+	int32_t n = zone_aliases(playerid, location, sequence, ps, ss);
+	for(int32_t i = 0; i < n; ++i) {
+		const card_vector& list = (location == LOCATION_MZONE) ? player[ps[i]].list_mzone : player[ps[i]].list_szone;
+		if(ss[i] < list.size() && list[ss[i]])
+			return list[ss[i]];
+	}
+	return nullptr;
+}
+uint32_t field::speed_square_szone_blocked(uint8_t playerid) const {
+	if(!speed_square())
+		return 0;
+	return 0x11;	// zones 0 and 4: Pendulum Zones only
+}
+card* field::pzone_card_in_range(uint8_t tp, uint8_t q, int32_t i) const {
+	uint8_t seq = (uint8_t)get_pzone_sequence(i);
+	card* pcard = player[q].list_szone[seq];
+	if(!speed_square())
+		return pcard;
+	if(!pcard)
+		pcard = alias_card(q, LOCATION_SZONE, seq);
+	if(q != tp) {
+		uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+		int32_t n = zone_aliases(q, LOCATION_SZONE, seq, ps, ss);
+		for(int32_t k = 0; k < n; ++k)
+			if(ps[k] == tp)
+				return nullptr;	// that corner is tp's own Pendulum Zone
+	}
+	return pcard;
+}
+bool field::in_own_pzone(card* pcard, uint8_t playerid) const {
+	if(!speed_square() || !pcard || !pcard->current.pzone || pcard->current.location != LOCATION_SZONE)
+		return false;
+	if(pcard->current.controler == playerid)
+		return true;
+	uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+	int32_t n = zone_aliases(pcard->current.controler, LOCATION_SZONE, pcard->current.sequence, ps, ss);
+	for(int32_t k = 0; k < n; ++k)
+		if(ps[k] == playerid)
+			return true;
+	return false;
+}
+uint32_t field::speed_square_attack_players(uint8_t playerid, uint8_t sequence) const {
+	// Seats go clockwise and the next player sits on your left.
+	switch(sequence) {
+	case 1: return 0x1U << ((playerid + 1) % MAX_PLAYERS);
+	case 2: return 0x1U << ((playerid + 2) % MAX_PLAYERS);
+	case 3: return 0x1U << ((playerid + 3) % MAX_PLAYERS);
+	case 5:
+	case 6: return 0xfU & ~(0x1U << playerid);
+	}
+	return 0;
+}
 bool field::is_neighbour_corner(card* pcard, uint8_t playerid) const {
 	if(player_count == 2 || !pcard || pcard->current.location != LOCATION_MZONE)
 		return false;
+	if(speed_square()) {
+		// Speed Square: a monster someone else controls in a zone that is also one of playerid's
+		// (any of their Main or Extra Monster Zones).
+		if(pcard->current.controler == playerid)
+			return false;
+		uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+		int32_t n = zone_aliases(pcard->current.controler, LOCATION_MZONE, pcard->current.sequence, ps, ss);
+		for(int32_t i = 0; i < n; ++i)
+			if(ps[i] == playerid)
+				return true;
+		return false;
+	}
 	uint8_t q = pcard->current.controler, seq = pcard->current.sequence;
 	if(q == playerid || (seq != 0 && seq != 4))
 		return false;
@@ -499,6 +621,15 @@ card_vector field::material_mzone(uint8_t playerid) const {
 	card_vector cards = player[playerid].list_mzone;
 	if(player_count == 2 || !is_player(playerid))
 		return cards;
+	if(speed_square()) {
+		// Speed Square: the monsters others control in any of playerid's zones
+		for(uint8_t seq : { 1, 2, 3, 5, 6 }) {
+			card* pcard = alias_card(playerid, LOCATION_MZONE, seq);
+			if(pcard && pcard->current.controler != playerid)
+				cards.push_back(pcard);
+		}
+		return cards;
+	}
 	for(uint8_t seq : { 0, 4 }) {
 		uint8_t q, qseq;
 		if(!shared_zone(playerid, seq, &q, &qseq))
@@ -513,6 +644,19 @@ uint32_t field::shared_blocked(uint8_t playerid) const {
 	if(player_count == 2 || !is_player(playerid))
 		return 0;
 	uint32_t blocked = 0;
+	if(speed_square()) {
+		// Speed Square: zones 0 and 4 don't exist; the others are blocked while another
+		// player's card (or a lock on their side) is in the same place.
+		blocked = 0x11;
+		for(uint8_t seq : { 1, 2, 3, 5, 6 }) {
+			uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+			int32_t n = zone_aliases(playerid, LOCATION_MZONE, seq, ps, ss);
+			for(int32_t i = 0; i < n; ++i)
+				if((player[ps[i]].used_location | player[ps[i]].disabled_location) & (0x1U << ss[i]))
+					blocked |= 0x1U << seq;
+		}
+		return blocked;
+	}
 	for(uint8_t seq : { 0, 4, 5, 6 }) {
 		uint8_t q, qseq;
 		if(!shared_zone(playerid, seq, &q, &qseq))
@@ -763,7 +907,7 @@ void field::reload_field_info() {
 void field::add_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t sequence, uint8_t pzone) {
 	if (pcard->current.location != 0)
 		return;
-	if (!is_location_useable(playerid, location, sequence))
+	if (!is_place_useable(playerid, location, sequence, pzone))
 		return;
 	if(pcard->is_extra_deck_monster() && (location & (LOCATION_HAND | LOCATION_DECK))) {
 		location = LOCATION_EXTRA;
@@ -896,7 +1040,7 @@ void field::remove_card(card* pcard) {
 	pcard->current.sequence = 0;
 }
 void field::move_card(uint8_t playerid, card* pcard, uint8_t location, uint8_t sequence, uint8_t pzone) {
-	if (!is_location_useable(playerid, location, sequence))
+	if (!is_place_useable(playerid, location, sequence, pzone))
 		return;
 	uint8_t preplayer = pcard->current.controler;
 	uint8_t presequence = pcard->current.sequence;
@@ -1184,6 +1328,8 @@ card* field::get_field_card(uint8_t playerid, uint32_t general_location, uint8_t
 	case LOCATION_PZONE: {
 		if(sequence == 0 || sequence == 1) {
 			card* pcard = player[playerid].list_szone[get_pzone_sequence(sequence)];
+			if(!pcard && speed_square())
+				pcard = alias_card(playerid, LOCATION_SZONE, get_pzone_sequence(sequence));	// a neighbour's Pendulum Scale in the shared corner
 			return (pcard && pcard->current.pzone) ? pcard : nullptr;
 		} else
 			return nullptr;
@@ -1227,6 +1373,52 @@ card* field::get_field_card(uint8_t playerid, uint32_t general_location, uint8_t
 	}
 	return nullptr;
 }
+/**
+* Speed Square full-field rule: an effect that would put a card on the field may be activated
+* and resolved even when every zone it could use is taken. While a card's own effect (not a
+* summon procedure or a continuous effect) is being checked or resolved, the zone counts card
+* scripts read are at least what the usual five Main Monster Zones (or Spell & Trap Zones)
+* would give with the same zones taken, since scripts are written for five; the card that then
+* finds no zone is sent to the GY by the engine's usual no-zone handling, and a Token isn't
+* created.
+*/
+bool field::full_field_relief() const {
+	if(!speed_square())
+		return false;
+	effect* peffect = core.reason_effect;
+	return peffect && (peffect->type & EFFECT_TYPE_ACTIONS);
+}
+int32_t field::full_field_count(int32_t count, uint8_t playerid, uint32_t location, uint32_t zone) const {
+	if(!(location & (LOCATION_MZONE | LOCATION_SZONE)) || !is_player(playerid) || !full_field_relief())
+		return count;
+	int32_t taken = 0;
+	for(uint8_t seq = 1; seq <= 3; ++seq) {
+		if(location & LOCATION_MZONE) {
+			if(player[playerid].list_mzone[seq] || alias_card(playerid, LOCATION_MZONE, seq))
+				++taken;
+		} else if(player[playerid].list_szone[seq])
+			++taken;
+	}
+	int32_t usual = 5 - taken;
+	if((zone & 0x7f) != 0x7f) {
+		// the effect names particular zones: no more than it names
+		int32_t named = 0;
+		for(uint32_t z = zone & 0x7f; z; z &= z - 1)
+			++named;
+		if(usual > named)
+			usual = named;
+	}
+	return count > usual ? count : usual;
+}
+/**
+* is_location_useable() for a card about to be put in `sequence`; in Speed Square a Pendulum
+* Scale going to Spell & Trap Zone 0 or 4 is checked as the Pendulum Zone it is.
+*/
+int32_t field::is_place_useable(uint8_t playerid, uint32_t location, uint8_t sequence, uint8_t pzone) const {
+	if(speed_square() && location == LOCATION_SZONE && pzone && (sequence == get_pzone_sequence(0) || sequence == get_pzone_sequence(1)))
+		return is_location_useable(playerid, LOCATION_PZONE, sequence == get_pzone_sequence(0) ? 0 : 1);
+	return is_location_useable(playerid, location, sequence);
+}
 int32_t field::is_location_useable(uint8_t playerid, uint32_t general_location, uint8_t sequence) const {
 	if (!check_playerid(playerid))
 		return FALSE;
@@ -1236,6 +1428,12 @@ int32_t field::is_location_useable(uint8_t playerid, uint32_t general_location, 
 			return FALSE;
 		if(flag & (0x1U << sequence))
 			return FALSE;
+		if(speed_square()) {
+			// Speed Square: zones 0 and 4 don't exist; every other name for the zone must be free
+			if(shared_blocked(playerid) & (0x1U << sequence))
+				return FALSE;
+			return TRUE;
+		}
 		uint8_t op, os;
 		if(shared_zone(playerid, sequence, &op, &os)) {
 			uint32_t oppo = player[op].disabled_location | player[op].used_location;
@@ -1247,6 +1445,8 @@ int32_t field::is_location_useable(uint8_t playerid, uint32_t general_location, 
 			return FALSE;
 		if(flag & (0x100U << sequence))
 			return FALSE;
+		if(sequence < 5 && (speed_square_szone_blocked(playerid) & (0x1U << sequence)))
+			return FALSE;	// Speed Square: Pendulum Zones take Pendulum Scales only
 	} else if (general_location == LOCATION_FZONE) {
 		if (sequence >= 1)
 			return FALSE;
@@ -1257,6 +1457,8 @@ int32_t field::is_location_useable(uint8_t playerid, uint32_t general_location, 
 			return FALSE;
 		if (flag & (0x100U << get_pzone_sequence(sequence)))
 			return FALSE;
+		if(speed_square() && alias_card(playerid, LOCATION_SZONE, get_pzone_sequence(sequence)))
+			return FALSE;	// Speed Square: a neighbour's Pendulum Scale is in this shared corner
 	}
 	return TRUE;
 }
@@ -1461,7 +1663,7 @@ int32_t field::get_tofield_count(card* pcard, uint8_t playerid, uint8_t location
 	if (location == LOCATION_MZONE)
 		flag = (flag | ~zone) & 0x1f;
 	else
-		flag = ((flag >> 8) | ~zone) & 0x1f;
+		flag = ((flag >> 8) | ~zone | speed_square_szone_blocked(playerid)) & 0x1f;
 	int32_t count = 5 - field_used_count[flag];
 	if(location == LOCATION_MZONE)
 		flag |= (1u << 5) | (1u << 6);
@@ -2329,7 +2531,7 @@ int32_t field::filter_matching_card(lua_State* L, int32_t findex, uint8_t self, 
 		}
 		if(location & LOCATION_PZONE) {
 			for(int32_t i = 0; i < 2; ++i) {
-				card* pcard = player[self].list_szone[get_pzone_sequence(i)];
+				card* pcard = pzone_card_in_range(range_order[0], self, i);
 				if(pcard && pcard->current.pzone && !pcard->is_treated_as_not_on_field()
 				        && pcard != pexception && !(pexgroup && pexgroup->has_card(pcard))
 				        && pduel->lua->check_filter(L, pcard, findex, extraargs)
@@ -2457,7 +2659,7 @@ int32_t field::filter_field_card(uint8_t self, uint32_t location1, uint32_t loca
 		}
 		if(location & LOCATION_PZONE) {
 			for(int32_t i = 0; i < 2; ++i) {
-				card* pcard = player[self].list_szone[get_pzone_sequence(i)];
+				card* pcard = pzone_card_in_range(range_order[0], self, i);
 				if(pcard && pcard->current.pzone) {
 					result.insert(pcard);
 				}
@@ -2583,9 +2785,14 @@ int32_t field::get_summon_release_list(card* target, card_set* release_list, car
 	uint32_t rcount = 0;
 	for(auto& pcard : material_mzone(p)) {
 		uint32_t own_seq = pcard ? pcard->current.sequence : 0;
-		uint8_t other, other_seq;
-		if(is_neighbour_corner(pcard, p) && shared_zone(pcard->current.controler, pcard->current.sequence, &other, &other_seq))
-			own_seq = other_seq;	// the corner as p's own zone
+		if(is_neighbour_corner(pcard, p)) {
+			// the corner as p's own zone (Speed Square: whichever of the zone's names is p's)
+			uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+			int32_t n = zone_aliases(pcard->current.controler, LOCATION_MZONE, pcard->current.sequence, ps, ss);
+			for(int32_t i = 0; i < n; ++i)
+				if(ps[i] == p)
+					own_seq = ss[i];
+		}
 		if(pcard && ((releasable >> own_seq) & 1) && pcard->is_releasable_by_summon(p, target)) {
 			if(mg && !mg->has_card(pcard))
 				continue;
@@ -3245,6 +3452,15 @@ int32_t field::get_attack_target(card* pcard, card_vector* v, uint8_t chain_atta
 	int32_t opp_count = range_opponents(p, opp_order);
 	for(int32_t oi = 1; oi < opp_count; ++oi)
 		opp_mzone.insert(opp_mzone.end(), player[opp_order[oi]].list_mzone.begin(), player[opp_order[oi]].list_mzone.end());
+	uint32_t ss_allowed = 0xf;
+	if(speed_square() && pcard->current.location == LOCATION_MZONE) {
+		// Speed Square: only the monsters of the player(s) the attacker's zone faces (zone 1 the
+		// player on the left, 2 across, 3 on the right, the Extra Monster Zones anyone).
+		ss_allowed = speed_square_attack_players(p, pcard->current.sequence);
+		for(auto& atarget : opp_mzone)
+			if(atarget && !(ss_allowed & (0x1U << atarget->current.controler)))
+				atarget = nullptr;
+	}
 	if(five_a_side() && pcard->current.location == LOCATION_MZONE) {
 		// Five-a-side: only the monsters in the attacker's own column (straight across), and a
 		// direct attack when there are none there.
@@ -3350,12 +3566,18 @@ int32_t field::get_attack_target(card* pcard, card_vector* v, uint8_t chain_atta
 	}
 	if(atype <= 3)
 		return atype;
-	// Four-player: a direct attack needs an opponent with no monsters to attack.
-	bool open_opponent = (mcount == 0);
-	for(int32_t oi = 1; oi < opp_count && player_count > 2; ++oi)
+	// Four-player: a direct attack needs an opponent with no monsters to attack (Speed Square:
+	// one the attacker's zone faces, who is still in the duel).
+	bool open_opponent = (mcount == 0) && !speed_square();
+	bool faced_opponent = !speed_square();	// Speed Square: a player the attacker's zone faces is still in the duel
+	for(int32_t oi = 1; oi < opp_count && player_count > 2; ++oi) {
+		if(!(ss_allowed & (0x1U << opp_order[oi])))
+			continue;
+		faced_opponent = true;
 		if(!mcount_of[opp_order[oi]])
 			open_opponent = true;
-	if((open_opponent || pcard->is_affected_by_effect(EFFECT_DIRECT_ATTACK) || core.attack_player)
+	}
+	if(faced_opponent && (open_opponent || pcard->is_affected_by_effect(EFFECT_DIRECT_ATTACK) || core.attack_player)
 		&& !pcard->is_affected_by_effect(EFFECT_CANNOT_DIRECT_ATTACK)
 		&& !(!chain_attack && extra_count_m && pcard->announce_count > extra_count)
 		&& !(chain_attack && core.chain_attack_target))
@@ -3367,8 +3589,13 @@ int32_t field::direct_attack_targets(card* pcard, uint8_t* out) {
 	uint8_t order[MAX_PLAYERS];
 	int32_t count = range_opponents(p, order);
 	bool anyone = pcard->is_affected_by_effect(EFFECT_DIRECT_ATTACK) || core.attack_player;
+	uint32_t ss_allowed = 0xf;
+	if(speed_square() && pcard->current.location == LOCATION_MZONE)
+		ss_allowed = speed_square_attack_players(p, pcard->current.sequence);
 	int32_t n = 0;
 	for(int32_t k = 1; k < count; ++k) {
+		if(!(ss_allowed & (0x1U << order[k])))
+			continue;	// Speed Square: not a player the attacker's zone faces
 		bool open = true;
 		if(!anyone) {
 			for(auto& atarget : player[order[k]].list_mzone) {

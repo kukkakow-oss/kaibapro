@@ -153,6 +153,34 @@ void interpreter::four_player_helpers() {
 		"	local cg=Duel.GetSharedCornerGroup(tp):Filter(Auxiliary.LConditionFilter,nil,f,lc,e)\n"
 		"	if cg:GetCount()>0 then mg:Merge(cg) end\n"
 		"	return mg\n"
+		"end\n"
+	// Speed Square: Pendulum Zones are shared corners, so the left Pendulum Scale that hosts a
+	// player's Pendulum Summon may be one a neighbour placed. The player using the procedure is
+	// the script's own player (0), not the card's controller (the engine sets the view to them);
+	// otherwise the same as procedure.lua's PendCondition.
+		"local four_player_PendCondition=Auxiliary.PendCondition\n"
+		"function Auxiliary.PendCondition(e,c,og)\n"
+		"	if c==nil or not Duel.IsSpeedSquare() then return four_player_PendCondition(e,c,og) end\n"
+		"	local tp=0\n"
+		"	local eset={Duel.IsPlayerAffectedByEffect(tp,EFFECT_EXTRA_PENDULUM_SUMMON)}\n"
+		"	if Auxiliary.PendulumChecklist&(0x1<<tp)~=0 and #eset==0 then return false end\n"
+		"	local lpz=Duel.GetFieldCard(tp,LOCATION_PZONE,0)\n"
+		"	local rpz=Duel.GetFieldCard(tp,LOCATION_PZONE,1)\n"
+		"	if lpz~=c or rpz==nil then return false end\n"
+		"	local lscale=c:GetLeftScale()\n"
+		"	local rscale=rpz:GetRightScale()\n"
+		"	if lscale>rscale then lscale,rscale=rscale,lscale end\n"
+		"	local loc=0\n"
+		"	if Duel.GetLocationCount(tp,LOCATION_MZONE)>0 then loc=loc+LOCATION_HAND end\n"
+		"	if Duel.GetLocationCountFromEx(tp,tp,nil,TYPE_PENDULUM)>0 then loc=loc+LOCATION_EXTRA end\n"
+		"	if loc==0 then return false end\n"
+		"	local g=nil\n"
+		"	if og then\n"
+		"		g=og:Filter(Card.IsLocation,nil,loc)\n"
+		"	else\n"
+		"		g=Duel.GetFieldGroup(tp,loc,0)\n"
+		"	end\n"
+		"	return g:IsExists(Auxiliary.PConditionFilter,1,nil,e,tp,lscale,rscale,eset)\n"
 		"end\n";
 	if(luaL_loadstring(lua_state, code) || lua_pcall(lua_state, 0, 0, 0)) {
 		sprintf(pduel->strbuffer, "%s", lua_tostring(lua_state, -1));

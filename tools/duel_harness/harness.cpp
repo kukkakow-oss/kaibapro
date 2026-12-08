@@ -8,6 +8,9 @@
 #include "ocgapi.h"
 #include "card_data.h"
 #include "common.h"
+#include "duel.h"
+#include "field.h"
+#include "card.h"
 
 #include <sqlite3.h>
 #include <arpa/inet.h>
@@ -163,6 +166,8 @@ struct Options {
 	// -teams FORMAT: four-player duels as team matches: ffa, 2v2, 1v1v2, 1v3, or random (one
 	// of the four for each duel), with teams and starting LP set up as the game's host does
 	std::string teams;
+	// -speed: four-player duels on the Speed Square field (DUEL_SPEED_SQUARE)
+	bool speed = false;
 };
 static Options g_opt;
 
@@ -293,6 +298,61 @@ public:
 			five_errors += tag;
 	}
 	static int zone_col(int loc, int seq) { return (loc == 0x04 && seq >= 5) ? (seq == 5 ? 1 : 3) : seq; }
+	// Speed Square (-speed): rule checks (SSBUG:...): attacks only on the players the attacker's
+	// zone faces; no card in Monster Zones 0 or 4; only Pendulum Scales in Spell/Trap Zones 0
+	// and 4; never two cards in one place.
+	bool speed = false;
+	int ss_attack_checks = 0, ss_field_checks = 0;
+	std::string ss_errors;
+	void ss_bug(const char* what) {
+		std::string tag = std::string(" SSBUG:") + what;
+		if (ss_errors.find(tag) == std::string::npos)
+			ss_errors += tag;
+	}
+	std::string ss_note() const {
+		return " ss a" + std::to_string(ss_attack_checks) + " f" + std::to_string(ss_field_checks) + ss_errors;
+	}
+	static uint32_t ss_attack_players(int p, int seq) {
+		switch (seq) {
+		case 1: return 1u << ((p + 1) % 4);
+		case 2: return 1u << ((p + 2) % 4);
+		case 3: return 1u << ((p + 3) % 4);
+		case 5: case 6: return 0xfu & ~(1u << p);
+		}
+		return 0;
+	}
+	void ss_check_field() {
+		field* f = ((duel*)pd)->game_field;
+		++ss_field_checks;
+		for (int p = 0; p < 4; ++p) {
+			if (f->player[p].list_mzone[0] || f->player[p].list_mzone[4])
+				ss_bug("mzone-0-4");
+			for (int s : { 0, 4 }) {
+				card* c = f->player[p].list_szone[s];
+				if (c && !(c->data.type & TYPE_PENDULUM))
+					ss_bug("szone-0-4");
+			}
+			for (uint8_t loc : { (uint8_t)LOCATION_MZONE, (uint8_t)LOCATION_SZONE }) {
+				const card_vector& list = loc == LOCATION_MZONE ? f->player[p].list_mzone : f->player[p].list_szone;
+				for (int s = 0; s < 7 && s < (int)list.size(); ++s) {
+					if (!list[s])
+						continue;
+					int32_t x, y;
+					if (!f->grid_point((uint8_t)p, loc, (uint8_t)s, &x, &y))
+						continue;
+					uint8_t ps[4], qs[4];
+					int n = f->grid_zones_at(x, y, loc, ps, qs), cards = 0;
+					for (int i = 0; i < n; ++i) {
+						const card_vector& l2 = loc == LOCATION_MZONE ? f->player[ps[i]].list_mzone : f->player[ps[i]].list_szone;
+						if (qs[i] < l2.size() && l2[qs[i]])
+							++cards;
+					}
+					if (cards > 1)
+						ss_bug(loc == LOCATION_MZONE ? "two-monsters-one-zone" : "two-cards-one-szone");
+				}
+			}
+		}
+	}
 
 private:
 	std::mt19937 rng;
@@ -440,6 +500,9 @@ DuelResult Duel::run() {
 	for (int p = 0; p < players; ++p)
 		set_player_info(pd, p, has_teams ? teams.lp[p] : g_opt.start_lp, g_opt.start_hand, g_opt.draw_count);
 	uint32_t options = ((uint32_t)g_opt.rule << 16) | g_opt.duel_flags;
+	speed = g_opt.speed && players == 4;
+	if (speed)
+		options |= 0x200;	// DUEL_SPEED_SQUARE
 	if (five)
 		options |= 0x20 | 0x4000 | 0x2000;	// DUEL_TAG_MODE | DUEL_SPLIT_ZONES | DUEL_FIVE_A_SIDE
 	if (has_teams && teams.format == 3) {
@@ -512,6 +575,8 @@ DuelResult Duel::run() {
 				std::fprintf(stderr, "\n");
 			}
 			int st = analyze(buf, len);
+			if (speed)
+				ss_check_field();
 			if (st != 0)
 				break;
 		}
@@ -524,6 +589,8 @@ DuelResult Duel::run() {
 			res.outcome = 1;
 			if (five)
 				res.note += " five a" + std::to_string(five_attack_checks) + " p" + std::to_string(five_place_checks) + five_errors;
+			if (speed)
+				res.note += ss_note();
 			break;
 		}
 		if (res.responses > g_opt.max_responses) {
@@ -575,6 +642,8 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 			log("WIN player %d reason %d\n", res.winner, res.win_reason);
 			if (players > 2)
 				res.note = "out:" + res.out_order;
+			if (speed)
+				res.note += ss_note();
 			if (has_teams) {
 				// everyone still in must be on the winner's team (a card win, such as Exodia,
 				// can end it early, so opponents may be left then)
@@ -797,6 +866,7 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		case MSG_EQUIP: case MSG_CARD_TARGET: case MSG_CANCEL_TARGET: r.skip(8); break;
 		case MSG_ADD_COUNTER: case MSG_REMOVE_COUNTER: r.skip(7); break;
 		case MSG_ATTACK: {
+			bool declared = declaring_attack;	// false: a card effect moved an attack (it may go anywhere)
 			declaring_attack = false;
 			int ac = r.u8(); int al = r.u8(); int as = r.u8(); r.skip(1);
 			int tc = r.u8(); int tl = r.u8(); int ts = r.u8(); r.skip(1);
@@ -808,6 +878,14 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 			// onto any monster (Attack Guidance Armor)
 			if (has_teams && !tl && !opponents(ac, tc))
 				team_bug("attack-direct");
+			if (speed && al == 0x04 && declared) {
+				++ss_attack_checks;
+				uint32_t allowed = ss_attack_players(ac, as);
+				if (!allowed)
+					ss_bug("attacker-zone");
+				else if (!(allowed & (1u << tc)))
+					ss_bug(tl ? "attack-target-zone" : "attack-direct-zone");
+			}
 			break;
 		}
 		case MSG_BATTLE: r.skip(26); break;
@@ -1506,6 +1584,7 @@ int main(int argc, char** argv) {
 		else if (a == "-turns" && i + 1 < argc) { g_opt.max_turns = std::atoi(argv[++i]); passed.push_back(a); passed.push_back(argv[i]); }
 		else if (a == "-replay" && i + 1 < argc) { g_opt.replay_dir = argv[++i]; passed.push_back(a); passed.push_back(argv[i]); }
 		else if (a == "-teams" && i + 1 < argc) { g_opt.teams = argv[++i]; passed.push_back(a); passed.push_back(argv[i]); }
+		else if (a == "-speed") { g_opt.speed = true; passed.push_back(a); }
 		else if (a == "--one" && i + 2 < argc) { one = std::atoi(argv[++i]); one_path = argv[++i]; }
 		else if (a == "-net" && i + 5 < argc) {
 			net_host = argv[++i]; net_port = std::atoi(argv[++i]); net_name = argv[++i];

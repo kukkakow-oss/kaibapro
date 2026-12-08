@@ -294,6 +294,8 @@ struct processor {
 	effect* trial_effect{ nullptr };	// Four-player: an activation check being tried with one opponent
 	uint8_t trial_player{ PLAYER_NONE };
 	uint8_t trial_opponent{ PLAYER_NONE };
+	uint8_t proc_user{ PLAYER_NONE };	// Speed Square: a player checking a Pendulum Summon procedure on a card in their Pendulum Zone that someone else controls
+	card_set full_field_sent;	// Speed Square: cards the full-field rule sent to the GY this chain link
 	uint8_t attack_target_player{ PLAYER_NONE };
 	uint32_t limit_extra_summon_zone{ 0 };
 	uint32_t limit_extra_summon_releasable{ 0 };
@@ -398,6 +400,31 @@ public:
 	static int32_t zone_column(uint32_t location, uint32_t sequence);
 	// Four-player: players sit 0 to player_count - 1; turns and priority go in that order.
 	uint8_t player_count{ 2 };
+	// Speed Square (DUEL_SPEED_SQUARE, four players): a 7x7 square with no centre. Each player
+	// has Main Monster Zones 1-3 (0 and 4 don't exist), Extra Monster Zones 5 and 6 (the
+	// neighbours' centre zones), Spell/Trap Zones 1-3, and Pendulum Zones 0 and 4 (Spell/Trap
+	// Zones 0 and 4, for Pendulum Scales only), each corner shared with a neighbour. See
+	// SPEED_SQUARE.md.
+	bool speed_square() const { return player_count == 4 && (core.duel_options & DUEL_SPEED_SQUARE); }
+	// The other players' names for the same zone (Monster Zones and Spell/Trap Zones, on the
+	// four-player grid): how many were written.
+	int32_t zone_aliases(uint8_t playerid, uint8_t location, uint8_t sequence, uint8_t* players, uint8_t* sequences) const;
+	// Speed Square: the card another player keeps in a zone that is also playerid's (null if
+	// none).
+	card* alias_card(uint8_t playerid, uint8_t location, uint8_t sequence) const;
+	// Speed Square: playerid's Spell/Trap Zones that can't take a card (0 and 4 are for
+	// Pendulum Scales only), as bits 0-4.
+	uint32_t speed_square_szone_blocked(uint8_t playerid) const;
+	// Speed Square: the opponents a monster in this Monster Zone of playerid may attack (bits by
+	// player): zone 1 the player on the left, 2 the one across, 3 the one on the right, the
+	// Extra Monster Zones anyone.
+	uint32_t speed_square_attack_players(uint8_t playerid, uint8_t sequence) const;
+	// Speed Square: Pendulum Zone i (0 left, 1 right) of q in a card range for tp: tp's own
+	// Pendulum Zones hold whatever Pendulum Scale is in those corners, whoever placed it; an
+	// opponent's are only the corners tp doesn't share. Other duels: q's own card there.
+	card* pzone_card_in_range(uint8_t tp, uint8_t q, int32_t i) const;
+	// Speed Square: whether pcard is in one of playerid's Pendulum Zones (a corner they share).
+	bool in_own_pzone(card* pcard, uint8_t playerid) const;
 	// Teams (four players): players with the same number are on one team; teammates aren't
 	// opponents. Everyone is on a team of their own (a free-for-all) unless set_player_team
 	// says otherwise.
@@ -506,6 +533,9 @@ public:
 	int32_t get_pzone_sequence(uint8_t pseq) const;
 	card* get_field_card(uint8_t playerid, uint32_t general_location, uint8_t sequence) const;
 	int32_t is_location_useable(uint8_t playerid, uint32_t general_location, uint8_t sequence) const;
+	int32_t is_place_useable(uint8_t playerid, uint32_t location, uint8_t sequence, uint8_t pzone) const;
+	bool full_field_relief() const;
+	int32_t full_field_count(int32_t count, uint8_t playerid, uint32_t location, uint32_t zone = 0xff) const;
 	uint32_t get_split_zone_mask(uint8_t playerid, uint32_t uplayer) const;
 	int32_t is_location_useable_split(uint8_t playerid, uint32_t general_location, uint8_t sequence, uint32_t uplayer) const;
 	int32_t is_in_own_split_section(card* pcard) const;
