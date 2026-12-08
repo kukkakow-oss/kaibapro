@@ -600,14 +600,15 @@ bool field::is_neighbour_corner(card* pcard, uint8_t playerid) const {
 	if(player_count == 2 || !pcard || pcard->current.location != LOCATION_MZONE)
 		return false;
 	if(speed_square()) {
-		// Speed Square: a monster someone else controls in a zone that is also one of playerid's
-		// (any of their Main or Extra Monster Zones).
+		// Speed Square: a monster someone else controls in one of playerid's Main Monster Zones
+		// (1-3). Not one in a square that is only one of playerid's Extra Monster Zones (a
+		// neighbour's centre zone): playerid only uses their own monsters there.
 		if(pcard->current.controler == playerid)
 			return false;
 		uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
 		int32_t n = zone_aliases(pcard->current.controler, LOCATION_MZONE, pcard->current.sequence, ps, ss);
 		for(int32_t i = 0; i < n; ++i)
-			if(ps[i] == playerid)
+			if(ps[i] == playerid && ss[i] >= 1 && ss[i] <= 3)
 				return true;
 		return false;
 	}
@@ -622,8 +623,9 @@ card_vector field::material_mzone(uint8_t playerid) const {
 	if(player_count == 2 || !is_player(playerid))
 		return cards;
 	if(speed_square()) {
-		// Speed Square: the monsters others control in any of playerid's zones
-		for(uint8_t seq : { 1, 2, 3, 5, 6 }) {
+		// Speed Square: the monsters others control in playerid's Main Monster Zones (not in
+		// their Extra Monster Zones; see is_neighbour_corner)
+		for(uint8_t seq : { 1, 2, 3 }) {
 			card* pcard = alias_card(playerid, LOCATION_MZONE, seq);
 			if(pcard && pcard->current.controler != playerid)
 				cards.push_back(pcard);

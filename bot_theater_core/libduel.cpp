@@ -2543,7 +2543,8 @@ int32_t scriptlib::duel_adjust_all(lua_State* L) {
  */
 /**
  * \brief Duel.GetSharedCornerGroup (Bot Theater): the monsters neighbours control in the corner
- * Monster Zones they share with playerid, which playerid may Tribute or use as material.
+ * Monster Zones they share with playerid (Speed Square: in playerid's Main Monster Zones), which
+ * playerid may Tribute or use as material.
  * Always empty with two players.
  * \param playerid
  * \return Group

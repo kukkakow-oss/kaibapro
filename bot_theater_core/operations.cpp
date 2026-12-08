@@ -1097,6 +1097,15 @@ int32_t field::swap_control(uint16_t step, effect* reason_effect, uint8_t reason
 		uint8_t s2 = pcard2->current.sequence;
 		uint32_t flag;
 		get_useable_count(nullptr, p2, LOCATION_MZONE, reason_player, LOCATION_REASON_CONTROL, 0xff, &flag);
+		if(player_count > 2) {
+			// Four players: the zone just chosen for the other monster may also be one of p2's
+			// (a shared square); it isn't free for this one.
+			uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+			int32_t n = zone_aliases(pcard1->current.controler, LOCATION_MZONE, (uint8_t)core.units.begin()->value1, ps, ss);
+			for(int32_t i = 0; i < n; ++i)
+				if(ps[i] == p2 && ss[i] != s2)
+					flag |= 0x1U << ss[i];
+		}
 		if(reason_player == p2)
 			flag = (flag & ~(0x1U << s2) & 0xff) | ~0x1f;
 		else

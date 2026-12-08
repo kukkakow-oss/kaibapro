@@ -34,9 +34,12 @@ A ED  MD   F   GY   B              portrait, Extra Deck, Deck, Field Zone, GY, b
   and two Extra Monster Zones. A corner is a Main Monster Zone of both players beside it. A
   player's centre zone is also the right Extra Monster Zone of the player on their left and the
   left Extra Monster Zone of the player on their right. Every square is first come, first served,
-  and the usual four-player rules apply: whoever puts a monster there controls it, only they can
-  declare attacks with it or activate its effects, and each player who has that square as one of
-  their zones can Tribute it or use it as material. The Extra Monster Zone rules are as usual
+  and the usual four-player rules apply: whoever puts a monster there controls it, and only they can
+  declare attacks with it or activate its effects. A player can Tribute (or use as material) the
+  monsters in their own Main Monster Zones, whoever controls them, and their own monsters in their
+  Extra Monster Zones, but not someone else's monster that's in one of their Extra Monster Zones
+  (that square is the other player's centre zone), unless a card says otherwise (Soul Exchange,
+  The Winged Dragon of Ra - Sphere Mode). The Extra Monster Zone rules are as usual
   (an Extra Deck monster goes to an Extra Monster Zone or a zone a Link Monster points to).
 - **Link Arrows and columns** follow the grid, turned for each player; a column runs right
   across the field (so the left and right columns take in the neighbour's Monster Zones on that

@@ -11,6 +11,7 @@
 #include "duel.h"
 #include "field.h"
 #include "card.h"
+#include "effect.h"
 
 #include <sqlite3.h>
 #include <arpa/inet.h>
@@ -302,7 +303,7 @@ public:
 	// zone faces; no card in Monster Zones 0 or 4; only Pendulum Scales in Spell/Trap Zones 0
 	// and 4; never two cards in one place.
 	bool speed = false;
-	int ss_attack_checks = 0, ss_field_checks = 0;
+	int ss_attack_checks = 0, ss_field_checks = 0, ss_tribute_checks = 0;
 	std::string ss_errors;
 	void ss_bug(const char* what) {
 		std::string tag = std::string(" SSBUG:") + what;
@@ -310,7 +311,8 @@ public:
 			ss_errors += tag;
 	}
 	std::string ss_note() const {
-		return " ss a" + std::to_string(ss_attack_checks) + " f" + std::to_string(ss_field_checks) + ss_errors;
+		return " ss a" + std::to_string(ss_attack_checks) + " f" + std::to_string(ss_field_checks)
+			+ " t" + std::to_string(ss_tribute_checks) + ss_errors;
 	}
 	static uint32_t ss_attack_players(int p, int seq) {
 		switch (seq) {
@@ -734,11 +736,48 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 				}
 			}
 			// fall through
+		case MSG_SELECT_TRIBUTE:
+			if (speed && type == MSG_SELECT_TRIBUTE) {
+				// Speed Square: someone else's monster may only be Tributed from one of the
+				// selecting player's Main Monster Zones (1-3), unless an effect allows it (on
+				// the monster itself, or one in the hand that may take any monster as a Tribute
+				// (Soul Exchange's EFFECT_ADD_EXTRA_TRIBUTE), or Ra - Sphere Mode, summoned to
+				// the opponent's side with their monsters)
+				Reader ot{start + 1, msgbuf + len};
+				int sp = ot.u8();
+				ot.skip(3);
+				int ct = ot.u8();
+				field* f = ((duel*)pd)->game_field;
+				bool allowed = sp < 0 || sp > 3;
+				if (!allowed)
+					for (card* hc : f->player[sp].list_hand)
+						if (hc->is_affected_by_effect(EFFECT_ADD_EXTRA_TRIBUTE) || hc->get_code() == 10000080)
+							allowed = true;
+				for (int i = 0; i < ct && !ot.bad && !allowed; ++i) {
+					ot.u32();
+					int cc = ot.u8(), cl = ot.u8(), cs = ot.u8();
+					ot.skip(1);
+					if (cc == sp || cl != LOCATION_MZONE || cc < 0 || cc > 3 || cs > 6)
+						continue;
+					++ss_tribute_checks;
+					card* pc = f->player[cc].list_mzone[cs];
+					if (pc && (pc->is_affected_by_effect(EFFECT_EXTRA_RELEASE) || pc->is_affected_by_effect(EFFECT_EXTRA_RELEASE_SUM)))
+						continue;
+					uint8_t ps[4], qs[4];
+					int n = f->zone_aliases((uint8_t)cc, LOCATION_MZONE, (uint8_t)cs, ps, qs);
+					bool main_zone = false;
+					for (int k = 0; k < n; ++k)
+						if (ps[k] == sp && qs[k] >= 1 && qs[k] <= 3)
+							main_zone = true;
+					if (!main_zone)
+						ss_bug("tribute-outside-main-zones");
+				}
+			}
+			// fall through
 		case MSG_SELECT_CHAIN:
 		case MSG_SELECT_PLACE:
 		case MSG_SELECT_DISFIELD:
 		case MSG_SELECT_POSITION:
-		case MSG_SELECT_TRIBUTE:
 		case MSG_SELECT_COUNTER:
 		case MSG_SELECT_SUM:
 		case MSG_SORT_CARD:
