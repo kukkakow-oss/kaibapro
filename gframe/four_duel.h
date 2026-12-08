@@ -56,11 +56,13 @@ public:
 	//   for each seat its LP (int32), then for each seat its Deck and Extra Deck sizes (int16 each),
 	//   then for each seat its team (players with the same number are teammates) and for each
 	//   seat its name-box colour (0 none, 1 red, 2 blue, 3 yellow), one byte each.
-	static constexpr int START_MSG_SIZE = 3 + 4 + 4 * 4 + 4 * 2 * 2 + 4 + 4;
+	// (the last byte: 1 = Speed Square, SPEED_SQUARE.md)
+	static constexpr int START_MSG_SIZE = 3 + 4 + 4 * 4 + 4 * 2 * 2 + 4 + 4 + 1;
 
 	// Bot Theater: the format of this duel (0 free-for-all, 1 2v2, 2 1v1v2, 3 1v3), each seat's
 	// team, name-box colour and starting LP (see PickTeams).
 	int format{ 0 };
+	bool speed_square{ false };	// Bot Theater: a free-for-all on the 7x7 Speed Square field (SPEED_SQUARE.md)
 	unsigned char team[4]{ 0, 1, 2, 3 };
 	unsigned char colour[4]{};
 	int start_lp[4]{};

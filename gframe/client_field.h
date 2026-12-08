@@ -137,10 +137,29 @@ public:
 	static constexpr float FOUR_HALF_WIDTH = 6.45f;	// out to the side players' hands
 	static constexpr float FOUR_HALF_WIDTH_NAMES = FOUR_CORNER_EDGE + FOUR_NAME_GAP + FOUR_NAME_MIN_WIDTH + 0.05f;	// out past the narrowest name boxes
 	static float four_name_width;
+	// Speed Square (SPEED_SQUARE.md): the 7x7 field, on the same grid with every row one square
+	// further in (Monster Zones a = -1, Extra Monster Zones a = 0, Spell & Trap and Pendulum
+	// Zones a = -2, Extra Deck, Deck, Field Zone, GY and banished a = -3, portraits in the corners
+	// (-3, -3)). The square fills the height of the window, so the field is drawn bigger than a
+	// free-for-all's; the name boxes and speech bubbles keep their free-for-all size on screen
+	// (four_ui_scale: their size in world units, for one world unit of a free-for-all).
+	static bool Square();
+	static float four_ui_scale;
+	static constexpr float SQUARE_EDGE = 3 * 1.2f + 0.55f;	// the outer edge of the square (and of its corner portraits)
+	static constexpr float SQUARE_HALF_HEIGHT = 4.85f;	// out past the top and bottom players' hands
+	static constexpr float SQUARE_HALF_WIDTH_HANDS = 5.1f;	// out past the side players' hands
+	static float FourCornerA() { return Square() ? -3.0f : -4.0f; }	// a side's portrait corner: (a, b) = (this, this)
+	static float FourEdge() { return Square() ? SQUARE_EDGE : FOUR_CORNER_EDGE; }	// the outer edge of the field
 	// Where a side's hand lies (grid squares forward): the top and bottom players' in the
 	// middle of their back row (the gap between their Deck and GY), the side players' outside
-	// the cross along the edges of the screen.
-	static float FourHandA(int side) { return (side & 1) ? -5.1f : -4.0f; }
+	// the cross along the edges of the screen. Speed Square: the top and bottom players' hands
+	// lie across the outer edge of the square, the side players' just outside it.
+	static float FourHandA(int side);
+	static float FourHandSpread() { return Square() ? 4.4f : 4.6f; }	// grid squares a hand may spread over
+	// The zone of a side at (a, b) of its own frame, rounded to whole squares (location 0: none).
+	static void FourZoneAt(int a, int b, int* location, int* sequence);
+	// The square (a, b) of a zone in its side's own frame.
+	static void FourZonePoint(int location, int sequence, float* a, float* b);
 	void GetHoverField4(int x, int y);
 	void MoveCard(ClientCard* pcard, int frame);
 	void FadeCard(ClientCard* pcard, int alpha, int frame);

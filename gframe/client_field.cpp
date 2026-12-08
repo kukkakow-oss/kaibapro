@@ -905,6 +905,94 @@ float ClientField::four_view_left = -0.728f;
 float ClientField::four_view_right = 0.397f;
 float ClientField::four_view_half_height = 0.35f;
 float ClientField::four_name_width = ClientField::FOUR_NAME_MAX_WIDTH;
+float ClientField::four_ui_scale = 1.0f;
+bool ClientField::Square() {
+	return mainGame && mainGame->dInfo.isFourPlayer && mainGame->dInfo.speedSquare;
+}
+float ClientField::FourHandA(int side) {
+	if(Square())
+		return (side & 1) ? -(SQUARE_EDGE / 1.2f + 0.06f + 0.29f) : -SQUARE_EDGE / 1.2f;
+	return (side & 1) ? -5.1f : -4.0f;
+}
+void ClientField::FourZoneAt(int a, int b, int* location, int* sequence) {
+	*location = 0;
+	*sequence = 0;
+	if(Square()) {
+		if(a == -1 && b >= -1 && b <= 1) {
+			*location = LOCATION_MZONE; *sequence = b + 2;
+		} else if(a == 0 && (b == -1 || b == 1)) {
+			*location = LOCATION_MZONE; *sequence = (b == -1) ? 5 : 6;
+		} else if(a == -2 && b >= -2 && b <= 2) {
+			*location = LOCATION_SZONE; *sequence = b + 2;
+		} else if(a == -3) {
+			switch(b) {
+			case -2: *location = LOCATION_EXTRA; break;
+			case -1: *location = LOCATION_DECK; break;
+			case 0: *location = LOCATION_SZONE; *sequence = 5; break;
+			case 1: *location = LOCATION_GRAVE; break;
+			case 2: *location = LOCATION_REMOVED; break;
+			}
+		}
+		return;
+	}
+	if(a == -2 && b >= -2 && b <= 2) {
+		*location = LOCATION_MZONE; *sequence = b + 2;
+	} else if(a == -1 && (b == -1 || b == 1)) {
+		*location = LOCATION_MZONE; *sequence = (b == -1) ? 5 : 6;
+	} else if(a == -3 && b >= -2 && b <= 2) {
+		*location = LOCATION_SZONE; *sequence = b + 2;
+	} else if(a == -3 && b == -3) {
+		*location = LOCATION_SZONE; *sequence = 5;
+	} else if(a == -4 && b == -3) {
+		*location = LOCATION_EXTRA;
+	} else if(a == -4 && b == -2) {
+		*location = LOCATION_DECK;
+	} else if(a == -4 && b == 2) {
+		*location = LOCATION_GRAVE;
+	} else if(a == -4 && b == 3) {
+		*location = LOCATION_REMOVED;
+	}
+}
+void ClientField::FourZonePoint(int location, int sequence, float* a, float* b) {
+	bool square = Square();
+	*a = 0;
+	*b = 0;
+	switch(location) {
+	case LOCATION_MZONE:
+		if(sequence >= 5) {
+			*a = square ? 0.0f : -1.0f;
+			*b = (sequence == 5) ? -1.0f : 1.0f;
+		} else {
+			*a = square ? -1.0f : -2.0f;
+			*b = (float)(sequence - 2);
+		}
+		break;
+	case LOCATION_SZONE:
+		*a = square ? -2.0f : -3.0f;
+		if(sequence == 5) {
+			*a = square ? -3.0f : -3.0f;
+			*b = square ? 0.0f : -3.0f;
+		} else if(sequence == 6)
+			*b = -2;
+		else if(sequence == 7)
+			*b = 2;
+		else
+			*b = (float)(sequence - 2);
+		break;
+	case LOCATION_DECK:
+		*a = square ? -3.0f : -4.0f; *b = square ? -1.0f : -2.0f;
+		break;
+	case LOCATION_EXTRA:
+		*a = square ? -3.0f : -4.0f; *b = square ? -2.0f : -3.0f;
+		break;
+	case LOCATION_GRAVE:
+		*a = square ? -3.0f : -4.0f; *b = square ? 1.0f : 2.0f;
+		break;
+	case LOCATION_REMOVED:
+		*a = square ? -3.0f : -4.0f; *b = square ? 2.0f : 3.0f;
+		break;
+	}
+}
 // The cross fills the height of the window (or as much as fits in the width right of the card
 // text panel, with the side players' hands and at least the narrowest name boxes beside it),
 // centred in the space right of that panel; one world unit is the same size across and down.
@@ -923,6 +1011,25 @@ void ClientField::UpdateFourView(int width, int height, int panel_right) {
 	four_view_half_height = height / 2.0f / k / FOUR_CAMERA_HEIGHT;
 	float room = area / 2 / k - FOUR_CORNER_EDGE - FOUR_NAME_GAP - 0.05f;
 	four_name_width = std::max(FOUR_NAME_MIN_WIDTH, std::min(FOUR_NAME_MAX_WIDTH, room));
+	four_ui_scale = 1.0f;
+	if(Square()) {
+		// The square fills the height (as far as the width allows, with the side players'
+		// hands and at least the narrowest name boxes, at their free-for-all size, beside it);
+		// never smaller than a free-for-all's field.
+		float names_px = (FOUR_NAME_GAP + FOUR_NAME_MIN_WIDTH + 0.05f) * k;
+		float ks = std::min(height / (2 * SQUARE_HALF_HEIGHT), area / (2 * SQUARE_HALF_WIDTH_HANDS));
+		ks = std::min(ks, (area / 2 - names_px) / SQUARE_EDGE);
+		if(ks < k)
+			ks = k;
+		float room_px = area / 2 - SQUARE_EDGE * ks - (FOUR_NAME_GAP + 0.05f) * k;
+		float name_w = std::max(FOUR_NAME_MIN_WIDTH, std::min(FOUR_NAME_MAX_WIDTH, room_px / k));
+		four_ui_scale = k / ks;
+		four_name_width = name_w * four_ui_scale;
+		k = ks;
+		four_view_left = -cx / k / FOUR_CAMERA_HEIGHT;
+		four_view_right = (width - cx) / k / FOUR_CAMERA_HEIGHT;
+		four_view_half_height = height / 2.0f / k / FOUR_CAMERA_HEIGHT;
+	}
 }
 void ClientField::FourGridPoint(int side, float a, float b, float* x, float* y) {
 	// forward and right of each side on the grid (grid y points to the top of the screen)
@@ -948,13 +1055,14 @@ void ClientField::GetCardLocation4(ClientCard* pcard, irr::core::vector3df* t, i
 	r->X = 0.0f;
 	switch(pcard->location) {
 	case LOCATION_DECK:
-		a = -4; b = -2; z = 0.01f + 0.01f * sequence;
+		FourZonePoint(LOCATION_DECK, 0, &a, &b);
+		z = 0.01f + 0.01f * sequence;
 		facedown = (deck_reversed == pcard->is_reversed);
 		break;
 	case 0:
 	case LOCATION_HAND: {
 		int count = (int)hand[side].size();
-		float width = 4.6f;	// grid squares the hand may spread over (over the Deck and GY if need be)
+		float width = FourHandSpread();	// grid squares the hand may spread over (over the Deck and GY if need be)
 		float step = (count > 1) ? std::min(0.75f, width / (count - 1)) : 0;
 		a = FourHandA(side);
 		b = -step * (count - 1) / 2 + step * sequence;
@@ -965,38 +1073,27 @@ void ClientField::GetCardLocation4(ClientCard* pcard, irr::core::vector3df* t, i
 		break;
 	}
 	case LOCATION_MZONE:
-		if(sequence >= 5) {
-			a = -1;
-			b = (sequence == 5) ? -1.0f : 1.0f;
-		} else {
-			a = -2;
-			b = (float)(sequence - 2);
-			// Corner monsters stay square to their controller's side, so they show who controls them.
-		}
+		// (corner monsters stay square to their controller's side, so they show who controls them)
+		FourZonePoint(LOCATION_MZONE, sequence, &a, &b);
 		z = 0.020f;
 		if(pcard->position & POS_DEFENSE)
 			turn -= PI / 2;
 		break;
 	case LOCATION_SZONE:
-		a = -3;
-		if(sequence == 5)
-			b = -3;
-		else if(sequence == 6)
-			b = -2;
-		else if(sequence == 7)
-			b = 2;
-		else
-			b = (float)(sequence - 2);
+		FourZonePoint(LOCATION_SZONE, sequence, &a, &b);
 		break;
 	case LOCATION_GRAVE:
-		a = -4; b = 2; z = 0.01f + 0.01f * sequence;
+		FourZonePoint(LOCATION_GRAVE, 0, &a, &b);
+		z = 0.01f + 0.01f * sequence;
 		facedown = false;
 		break;
 	case LOCATION_REMOVED:
-		a = -4; b = 3; z = 0.01f + 0.01f * sequence;
+		FourZonePoint(LOCATION_REMOVED, 0, &a, &b);
+		z = 0.01f + 0.01f * sequence;
 		break;
 	case LOCATION_EXTRA:
-		a = -4; b = -3; z = 0.01f + 0.01f * sequence;
+		FourZonePoint(LOCATION_EXTRA, 0, &a, &b);
+		z = 0.01f + 0.01f * sequence;
 		break;
 	case LOCATION_OVERLAY: {
 		ClientCard* target = pcard->overlayTarget;
@@ -1005,13 +1102,7 @@ void ClientField::GetCardLocation4(ClientCard* pcard, irr::core::vector3df* t, i
 		side = target->controler & 3;
 		int oseq = target->sequence;
 		int mseq = (sequence < MAX_LAYER_COUNT) ? sequence : (MAX_LAYER_COUNT - 1);
-		if(oseq >= 5) {
-			a = -1;
-			b = (oseq == 5) ? -1.0f : 1.0f;
-		} else {
-			a = -2;
-			b = (float)(oseq - 2);
-		}
+		FourZonePoint(LOCATION_MZONE, oseq, &a, &b);
 		a -= 0.04f;
 		b += -0.1f + 0.05f * mseq;
 		z = mseq * 0.003f;
@@ -1048,7 +1139,7 @@ void ClientField::GetHoverField4(int x, int y) {
 		float half_a = across ? 0.42f : 0.29f, half_b = across ? 0.29f : 0.42f;
 		int count = (int)hand[side].size();
 		if(count && std::fabs(a - FourHandA(side)) <= half_a) {
-			float step = (count > 1) ? std::min(0.75f, 4.6f / (count - 1)) : 0;
+			float step = (count > 1) ? std::min(0.75f, FourHandSpread() / (count - 1)) : 0;
 			for(int seq = count - 1; seq >= 0; --seq) {	// the later cards lie on top
 				float bs = -step * (count - 1) / 2 + step * seq;
 				if(std::fabs(b - bs) <= half_b) {
@@ -1063,29 +1154,17 @@ void ClientField::GetHoverField4(int x, int y) {
 		if(std::fabs(a - ra) > 0.5f || std::fabs(b - rb) > 0.5f)
 			continue;
 		int location = 0, sequence = 0;
-		if(ra == -2 && rb >= -2 && rb <= 2) {
-			location = LOCATION_MZONE; sequence = rb + 2;
-		} else if(ra == -1 && (rb == -1 || rb == 1)) {
-			location = LOCATION_MZONE; sequence = (rb == -1) ? 5 : 6;
-		} else if(ra == -3 && rb >= -2 && rb <= 2) {
-			location = LOCATION_SZONE; sequence = rb + 2;
-			if(!szone[side][sequence] && (rb == -2 || rb == 2) && szone[side][rb == -2 ? 6 : 7])
-				sequence = (rb == -2) ? 6 : 7;	// old-rule Pendulum Zones share these squares
-		} else if(ra == -3 && rb == -3) {
-			location = LOCATION_SZONE; sequence = 5;
-		} else if(ra == -4 && rb == -3) {
-			location = LOCATION_EXTRA;
-		} else if(ra == -4 && rb == -2) {
-			location = LOCATION_DECK;
-		} else if(ra == -4 && rb == 2) {
-			location = LOCATION_GRAVE;
-		} else if(ra == -4 && rb == 3) {
-			location = LOCATION_REMOVED;
-		}
+		FourZoneAt(ra, rb, &location, &sequence);
+		if(!Square() && location == LOCATION_SZONE && sequence <= 4 && (rb == -2 || rb == 2)
+				&& !szone[side][sequence] && szone[side][rb == -2 ? 6 : 7])
+			sequence = (rb == -2) ? 6 : 7;	// old-rule Pendulum Zones share these squares
 		if(!location)
 			continue;
 		// a shared corner or Extra Monster Zone belongs to whichever neighbour has a card there
-		if(location == LOCATION_MZONE && !mzone[side][sequence] && (sequence == 0 || sequence == 4 || sequence >= 5))
+		// (Speed Square: every Monster Zone is shared, and so are the Pendulum Zones)
+		if(location == LOCATION_MZONE && !mzone[side][sequence] && (Square() || sequence == 0 || sequence == 4 || sequence >= 5))
+			continue;
+		if(Square() && location == LOCATION_SZONE && (sequence == 0 || sequence == 4) && !szone[side][sequence])
 			continue;
 		hovered_controler = side;
 		hovered_location = location;

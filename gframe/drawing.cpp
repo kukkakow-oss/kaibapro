@@ -1792,6 +1792,16 @@ static const FourZone four_zones[] = {
 	{ -3, -2, 2 }, { -3, -1, 2 }, { -3, 0, 2 }, { -3, 1, 2 }, { -3, 2, 2 },
 	{ -3, -3, 4 }, { -4, -3, 3 }, { -4, -2, 3 }, { -4, 2, 5 }, { -4, 3, 6 },
 };
+// Speed Square (SPEED_SQUARE.md): each square of the field drawn once. Every side has its left
+// corner of the inner ring (a Main Monster Zone it shares with the player on its left), its
+// centre zone (one of the other players' Extra Monster Zones, so coloured as one), its left
+// Pendulum Zone (shared the same way), its Spell & Trap Zones and its outer row (Extra Deck,
+// Deck, Field Zone, GY, banished); the corners of the outer ring are the portraits.
+static const FourZone square_zones[] = {
+	{ -1, -1, 0 }, { -1, 0, 1 },
+	{ -2, -2, 7 }, { -2, -1, 2 }, { -2, 0, 2 }, { -2, 1, 2 },
+	{ -3, -2, 3 }, { -3, -1, 3 }, { -3, 0, 4 }, { -3, 1, 5 }, { -3, 2, 6 },
+};
 
 static void FourQuad(irr::video::IVideoDriver* driver, float x, float y, float half, irr::video::SColor fill, irr::video::SColor line) {
 	irr::video::S3DVertex v[4];
@@ -1901,8 +1911,20 @@ void Game::DrawHolograms4() {
 				irr::core::vector3df t, r;
 				dField.GetCardLocation4(c, &t, &r);
 				// just above the cards on the field (0.02), well below the hands (0.5)
-				DrawFourPicture(driver, camera, art, t.X - HALF, t.Y - HALF, t.X + HALF, t.Y + HALF,
-					irr::video::SColor((irr::u32)(alpha * 255), 255, 255, 255), u0, v0, u1, v1, 0.05f);
+				irr::video::SColor tint((irr::u32)(alpha * 255), 255, 255, 255);
+				if(ClientField::Square()) {
+					// Speed Square: turned so its bottom faces its controller's edge of the field
+					float turn = ClientField::FourSideAngle(c->controler);
+					float cs = std::cos(turn), sn = std::sin(turn);
+					const float corner[4][2] = { { -HALF, -HALF }, { HALF, -HALF }, { -HALF, HALF }, { HALF, HALF } };
+					const float uv[4][2] = { { u0, v0 }, { u1, v0 }, { u0, v1 }, { u1, v1 } };
+					irr::video::S3DVertex v[4];
+					for(int i = 0; i < 4; ++i)
+						v[i] = irr::video::S3DVertex(t.X + corner[i][0] * cs - corner[i][1] * sn, t.Y + corner[i][0] * sn + corner[i][1] * cs,
+							0.05f, 0, 0, 1, tint, uv[i][0], uv[i][1]);
+					DrawFourTextured(driver, camera, art, v, 4, matManager.iRectangle, 2);
+				} else
+					DrawFourPicture(driver, camera, art, t.X - HALF, t.Y - HALF, t.X + HALF, t.Y + HALF, tint, u0, v0, u1, v1, 0.05f);
 			}
 		}
 	}
@@ -1916,7 +1938,7 @@ void Game::DrawHolograms4() {
 void Game::DrawFieldSpells4() {
 	if(!gameConf.draw_field_spell)
 		return;
-	const float edge = 4 * 1.2f + 0.55f;	// the cross's outer edge
+	const float edge = ClientField::FourEdge();	// the cross's (or square's) outer edge
 	const float k = edge / 1.2f;	// the same, in grid squares
 	for(int side = 0; side < 4; ++side) {
 		ClientCard* pcard = (dField.szone[side].size() > 5) ? dField.szone[side][5] : nullptr;
@@ -1956,14 +1978,18 @@ void Game::DrawBackGround4() {
 	m.MaterialType = irr::video::EMT_TRANSPARENT_VERTEX_ALPHA;
 	m.Thickness = 1;
 	driver->setMaterial(m);
-	// Field Zone green, GY violet, banished teal; the rest blue-grey
-	static const irr::video::SColor fill[7] = { 0x60203048, 0x60284060, 0x60202838, 0x40101010,
-		0x70204a28, 0x70402858, 0x70184c50 };
-	static const irr::video::SColor edge[7] = { 0xa0a0c8ff, 0xc0c0a0ff, 0xa0a0c8ff, 0xa0a0c8ff,
-		0xd080e090, 0xd0c090f0, 0xd070e0e0 };
+	// Field Zone green, GY violet, banished teal, (Speed Square) Pendulum Zones amber; the rest blue-grey
+	static const irr::video::SColor fill[8] = { 0x60203048, 0x60284060, 0x60202838, 0x40101010,
+		0x70204a28, 0x70402858, 0x70184c50, 0x70483818 };
+	static const irr::video::SColor edge[8] = { 0xa0a0c8ff, 0xc0c0a0ff, 0xa0a0c8ff, 0xa0a0c8ff,
+		0xd080e090, 0xd0c090f0, 0xd070e0e0, 0xd0e0c070 };
+	bool square = ClientField::Square();
+	const FourZone* zones = square ? square_zones : four_zones;
+	size_t zone_count = square ? sizeof(square_zones) / sizeof(square_zones[0]) : sizeof(four_zones) / sizeof(four_zones[0]);
 	for(int side = 0; side < 4; ++side) {
 		bool out = dInfo.playerOut[side];
-		for(const auto& z : four_zones) {
+		for(size_t zi = 0; zi < zone_count; ++zi) {
+			const FourZone& z = zones[zi];
 			if(z.kind == 1 && dInfo.duel_rule < 4)
 				continue;
 			float x, y;
@@ -1976,7 +2002,7 @@ void Game::DrawBackGround4() {
 	if(dInfo.turn > 0 && !dInfo.playerOut[turn_side]) {
 		// the area a hand of this size covers: cards stand upright on the screen, spaced along b
 		size_t count = std::max<size_t>(dField.hand[turn_side].size(), 1);
-		float step = (count > 1) ? std::min(0.75f, 4.6f / (count - 1)) : 0;
+		float step = (count > 1) ? std::min(0.75f, ClientField::FourHandSpread() / (count - 1)) : 0;
 		bool across = (turn_side & 1) == 0;
 		float half_a = across ? 0.42f : 0.29f, half_b = (across ? 0.29f : 0.42f) + step * (count - 1) / 2;
 		irr::core::recti hand;
@@ -2036,8 +2062,8 @@ void Game::DrawMisc4() {
 		bool out = dInfo.playerOut[side];
 		bool turn = !out && dInfo.turn > 0 && LocalPlayer(dInfo.turn_player4) == side;
 		int seat = (side + dInfo.viewSeat) % 4;
-		float cx, cy;	// the corner square: (-4, -4) in the side's own frame
-		ClientField::FourGridPoint(side, -4, -4, &cx, &cy);
+		float cx, cy;	// the corner square: (-4, -4) in the side's own frame (Speed Square (-3, -3))
+		ClientField::FourGridPoint(side, ClientField::FourCornerA(), ClientField::FourCornerA(), &cx, &cy);
 		DrawFourPicture(driver, camera, imageManager.tAvatar[seat], cx - 0.55f, cy - 0.55f, cx + 0.55f, cy + 0.55f,
 			out ? irr::video::SColor(255, 90, 90, 90) : irr::video::SColor(255, 255, 255, 255));
 		auto p0 = FourScreen(smgr, camera, cx - 0.55f, cy - 0.55f), p1 = FourScreen(smgr, camera, cx + 0.55f, cy + 0.55f);
@@ -2047,12 +2073,14 @@ void Game::DrawMisc4() {
 		if(turn)
 			botTheater.DrawTurnHighlight(portrait.UpperLeftCorner.X, portrait.UpperLeftCorner.Y,
 				portrait.LowerRightCorner.X, portrait.LowerRightCorner.Y);
-		// beside the portrait, level with it, on the outer side
+		// beside the portrait, level with it, on the outer side (at its free-for-all size on
+		// screen: four_ui_scale)
+		float ui = ClientField::four_ui_scale;
 		float name_w = ClientField::four_name_width;
-		float near_x = cx + (cx < 0 ? -1 : 1) * (0.55f + ClientField::FOUR_NAME_GAP);
+		float near_x = cx + (cx < 0 ? -1 : 1) * (0.55f + ClientField::FOUR_NAME_GAP * ui);
 		float far_x = near_x + (cx < 0 ? -name_w : name_w);
-		auto b0 = FourScreen(smgr, camera, near_x, cy - ClientField::FOUR_NAME_HEIGHT / 2);
-		auto b1 = FourScreen(smgr, camera, far_x, cy + ClientField::FOUR_NAME_HEIGHT / 2);
+		auto b0 = FourScreen(smgr, camera, near_x, cy - ClientField::FOUR_NAME_HEIGHT * ui / 2);
+		auto b1 = FourScreen(smgr, camera, far_x, cy + ClientField::FOUR_NAME_HEIGHT * ui / 2);
 		irr::core::recti box(b0, b1);
 		box.repair();
 		int h = box.getHeight();
@@ -2087,13 +2115,15 @@ void Game::DrawMisc4() {
 			DrawShadowText(numFont, L"OUT", lp_box, irr::core::recti(0, 1, 2, 0), 0xffff6060, 0xff000000, true, false, 0);
 		else
 			DrawShadowText(numFont, dInfo.strLP[side], lp_box, irr::core::recti(0, 1, 2, 0), playerlpcolor, 0xff000000, true, false, 0);
-		struct { float a, b; size_t count; } piles[] = {
-			{ -4, -3, dField.extra[side].size() }, { -4, -2, dField.deck[side].size() },
-			{ -4, 2, dField.grave[side].size() }, { -4, 3, dField.remove[side].size() } };
+		struct { int location; size_t count; } piles[] = {
+			{ LOCATION_EXTRA, dField.extra[side].size() }, { LOCATION_DECK, dField.deck[side].size() },
+			{ LOCATION_GRAVE, dField.grave[side].size() }, { LOCATION_REMOVED, dField.remove[side].size() } };
 		for(const auto& pile : piles) {
 			if(!pile.count)
 				continue;
-			ClientField::FourGridPoint(side, pile.a, pile.b, &x, &y);
+			float pa, pb;
+			ClientField::FourZonePoint(pile.location, 0, &pa, &pb);
+			ClientField::FourGridPoint(side, pa, pb, &x, &y);
 			auto p = FourScreen(smgr, camera, x, y, 0.5f);
 			DrawShadowText(numFont, dataManager.GetNumString((int)pile.count), irr::core::recti(p.X - 20, p.Y - 10, p.X + 20, p.Y + 10),
 				irr::core::recti(0, 1, 2, 1), extracolor, 0xff000000, true, true, 0);
@@ -2132,7 +2162,7 @@ void Game::DrawMisc4() {
 		// portrait (in the corner just past their Extra Deck).
 		float x, y, px, py;
 		ClientField::FourGridPoint(lpplayer, -1.0f, 0.0f, &x, &y);
-		ClientField::FourGridPoint(lpplayer, -4.0f, -4.0f, &px, &py);
+		ClientField::FourGridPoint(lpplayer, ClientField::FourCornerA(), ClientField::FourCornerA(), &px, &py);
 		auto from = FourScreen(smgr, camera, x, y), to = FourScreen(smgr, camera, px, py);
 		float t = 1.0f - ((unsigned int)lpccolor >> 24) / 255.0f;	// 0 until it starts fading, then towards 1
 		t = t * t * (3 - 2 * t);	// ease in and out
@@ -2331,18 +2361,19 @@ void Game::DrawFourBubbles() {
 		int side = LocalPlayer(seat);
 		// the portrait, in this side's corner of the cross
 		float cx, cy;
-		ClientField::FourGridPoint(side, -4, -4, &cx, &cy);
+		ClientField::FourGridPoint(side, ClientField::FourCornerA(), ClientField::FourCornerA(), &cx, &cy);
 		auto p0 = FourScreen(smgr, camera, cx - 0.55f, cy - 0.55f), p1 = FourScreen(smgr, camera, cx + 0.55f, cy + 0.55f);
 		irr::core::recti portrait(p0, p1);
 		portrait.repair();
 		bool left = cx < 0;	// which side of the field
 		bool top = portrait.getCenter().Y < (int)window_size.Height / 2;	// a top corner
-		float unit = std::abs(p1.X - p0.X) / 1.1f;	// pixels per world unit
+		float ui = ClientField::four_ui_scale;
+		float unit = std::abs(p1.X - p0.X) / 1.1f * ui;	// pixels per world unit (of a free-for-all's field)
 		// the player's name box, beside the portrait (as DrawMisc4 places it)
-		float near_x = cx + (left ? -1 : 1) * (0.55f + ClientField::FOUR_NAME_GAP);
+		float near_x = cx + (left ? -1 : 1) * (0.55f + ClientField::FOUR_NAME_GAP * ui);
 		float far_x = near_x + (left ? -1 : 1) * ClientField::four_name_width;
-		auto n0 = FourScreen(smgr, camera, near_x, cy - ClientField::FOUR_NAME_HEIGHT / 2);
-		auto n1 = FourScreen(smgr, camera, far_x, cy + ClientField::FOUR_NAME_HEIGHT / 2);
+		auto n0 = FourScreen(smgr, camera, near_x, cy - ClientField::FOUR_NAME_HEIGHT * ui / 2);
+		auto n1 = FourScreen(smgr, camera, far_x, cy + ClientField::FOUR_NAME_HEIGHT * ui / 2);
 		irr::core::recti namebox(n0, n1);
 		namebox.repair();
 		int line_h = textFont->getDimension(L"Ag").Height + 1;

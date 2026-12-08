@@ -1566,6 +1566,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 				for(int seat = 0; seat < 4; ++seat)
 					mainGame->dInfo.colour4[seat] = BufferIO::ReadUInt8(pbuf);
 			}
+			mainGame->dInfo.speedSquare = (pbuf + 1 <= msg + len) && (BufferIO::ReadUInt8(pbuf) & 1);
 			mainGame->dInfo.turn = 0;
 			mainGame->dInfo.turn_player4 = 0;
 			mainGame->dInfo.is_shuffling = false;
@@ -2823,8 +2824,11 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 				// the cards gather in the middle of their row (four players: of that player's row)
 				float gx = 3.95f, gy = 0;
 				bool four = mainGame->dInfo.isFourPlayer;
-				if(four)
-					ClientField::FourGridPoint(c, (loc == LOCATION_MZONE) ? -2.0f : -3.0f, 0, &gx, &gy);
+				if(four) {
+					float ra, rb;
+					ClientField::FourZonePoint(loc, 2, &ra, &rb);	// the row's middle zone
+					ClientField::FourGridPoint(c, ra, 0, &gx, &gy);
+				}
 				mc[i]->dPos = irr::core::vector3df((gx - mc[i]->curPos.X) / 10, four ? (gy - mc[i]->curPos.Y) / 10 : 0, 0.05f);
 				mc[i]->dRot = irr::core::vector3df(0, 0, 0);
 				mc[i]->is_moving = true;
@@ -3838,7 +3842,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 				yd = -3.5f;
 			// Four players: the engine says who is attacked; the arrow points at that player's side.
 			if (mainGame->dInfo.isFourPlayer)
-				ClientField::FourGridPoint(cd, -4.5f, 0.0f, &xd, &yd);
+				ClientField::FourGridPoint(cd, ClientField::Square() ? ClientField::FourHandA(cd) : -4.5f, 0.0f, &xd, &yd);
 			sy = (float)sqrt((xa - xd) * (xa - xd) + (ya - yd) * (ya - yd)) / 2;
 			mainGame->atk_t = irr::core::vector3df((xa + xd) / 2, (ya + yd) / 2, 0);
 			if (mainGame->dInfo.isFourPlayer)

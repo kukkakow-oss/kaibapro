@@ -438,8 +438,12 @@ void FourDuel::StartDuel(DuelPlayer* dp) {
 	// A tournament match comes with its format and teams; anything else is picked at random.
 	int tour_format = 0;
 	std::vector<std::vector<std::wstring>> tour_teams;
+	// Speed Square is a free-for-all on its own field (its tournaments are free-for-all ones)
+	speed_square = (botTheater.FfaFormat() == 4);
 	if(!botTheater.TournamentTeams(tour_format, tour_teams) || !SetTeams(tour_format, tour_teams, host_info.start_lp, seat_rng))
-		PickTeams(botTheater.FfaFormat(), host_info.start_lp, seat_rng);
+		PickTeams(speed_square ? 0 : botTheater.FfaFormat(), host_info.start_lp, seat_rng);
+	if(speed_square && format != 0)
+		PickTeams(0, host_info.start_lp, seat_rng);
 
 	ReplayHeader rh;
 	rh.id = 0x31707279;
@@ -468,6 +472,8 @@ void FourDuel::StartDuel(DuelPlayer* dp) {
 		opt |= DUEL_PSEUDO_SHUFFLE;
 	if(format == 3)
 		opt |= DUEL_SOLO_HANDICAP;	// 1v3: the player on their own draws and Normal Summons once more
+	if(speed_square)
+		opt |= DUEL_SPEED_SQUARE;
 	last_replay.WriteInt32(host_info.start_lp, false);
 	last_replay.WriteInt32(host_info.start_hand, false);
 	last_replay.WriteInt32(host_info.draw_count, false);
@@ -509,6 +515,7 @@ void FourDuel::StartDuel(DuelPlayer* dp) {
 		BufferIO::WriteInt8(pbuf, team[seat]);
 	for(int seat = 0; seat < 4; ++seat)
 		BufferIO::WriteInt8(pbuf, colour[seat]);
+	BufferIO::WriteInt8(pbuf, speed_square ? 1 : 0);
 	for(int seat = 0; seat < 4; ++seat) {
 		startbuf[1] = seat;
 		NetServer::SendBufferToPlayer(players[seat], STOC_GAME_MSG, startbuf, START_MSG_SIZE);

@@ -35,6 +35,7 @@ void DuelInfo::Clear() {
 	tag_player[1] = false;
 	isReplaySwapped = false;
 	isFourPlayer = false;
+	speedSquare = false;
 	isFive = false;
 	for(int i = 0; i < 10; ++i) {
 		names5[i][0] = 0;
@@ -323,6 +324,7 @@ bool Game::Initialize() {
 	cbMatchMode->addItem(L"4-player: 2v2");
 	cbMatchMode->addItem(L"4-player: 1v1v2");
 	cbMatchMode->addItem(L"4-player: 1v3");
+	cbMatchMode->addItem(L"4-player: Speed Square");
 	cbMatchMode->addItem(L"Five-a-side (10 players)");
 	env->addStaticText(dataManager.GetSysString(1237), irr::core::rect<irr::s32>(20, 120, 320, 140), false, false, wCreateHost);
 	myswprintf(strbuf, L"%d", 180);
@@ -1067,6 +1069,7 @@ void Game::MainLoop() {
 	int fps = 0;
 	int cur_time = 0;
 	bool four_camera = false;
+	bool square_camera = false;
 	bool five_camera = false;
 	irr::core::dimension2d<irr::u32> four_view_size;
 	while(device->run()) {
@@ -1078,10 +1081,12 @@ void Game::MainLoop() {
 			OnResize();
 		}
 		bool five_view = dInfo.isFive && !dInfo.isFourPlayer;
-		if(dInfo.isFourPlayer != four_camera || five_view != five_camera || (four_camera && four_view_size != window_size)) {
+		if(dInfo.isFourPlayer != four_camera || five_view != five_camera || (four_camera && four_view_size != window_size)
+				|| (four_camera && dInfo.speedSquare != square_camera)) {
 			// Bot Theater: four-player duels are seen from straight above the centre of the cross;
 			// five-a-side shows the two-player field smaller (SetFieldView).
 			four_camera = dInfo.isFourPlayer;
+			square_camera = dInfo.speedSquare;
 			five_camera = five_view;
 			SetFieldView(five_view);
 			four_view_size = window_size;

@@ -187,6 +187,7 @@ bool ReplayMode::StartDuel() {
 		int draw_count = cur_replay.ReadInt32();
 		int opt = cur_replay.ReadInt32();
 		mainGame->dInfo.duel_rule = opt >> 16;
+		mainGame->dInfo.speedSquare = (opt & DUEL_SPEED_SQUARE) != 0;
 		mainGame->dInfo.start_lp = start_lp;
 		mainGame->dInfo.turn = 0;
 		int seat_lp[4] = { start_lp, start_lp, start_lp, start_lp };

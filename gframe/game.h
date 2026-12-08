@@ -124,6 +124,7 @@ struct DuelInfo {
 	bool tag_player[2]{};
 	bool isReplaySwapped{ false };
 	bool isFourPlayer{ false };	// Bot Theater: a four-player duel (sides 0-3 clockwise from the bottom)
+	bool speedSquare{ false };	// four players: on the 7x7 Speed Square field (SPEED_SQUARE.md)
 	int viewSeat{ 0 };			// four players: the seat shown at the bottom
 	int players() const { return isFourPlayer ? 4 : 2; }
 	wchar_t names4[4][20]{};	// four players: names by seat

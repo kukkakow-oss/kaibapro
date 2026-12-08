@@ -49,10 +49,11 @@ public:
 	int tournament_entrants = 8;		// used when a new tournament starts
 	int tournament_format = 0;			// used when a new tournament starts: 0 = single elimination, 1 = round robin
 	int tournament_pause = 10;			// seconds between tournament matches
-	// Let it roll: each room plays a random one of eight modes (see roll_modes in bot_theater.cpp)
-	// with shared settings; when it's over (its tournament, for tournament modes) the next mode is
-	// picked, shown for a moment and started. roll_mode is the mode being played (1-8, 0 = none
-	// yet); roll_fresh = its first room still has to start (with a new tournament).
+	// Let it roll: each room plays a random one of ROLL_MODES modes (see roll_modes in
+	// bot_theater.cpp) with shared settings; when it's over (its tournament, for tournament modes)
+	// the next mode is picked, shown for a moment and started. roll_mode is the mode being played
+	// (1-ROLL_MODES, 0 = none yet); roll_fresh = its first room still has to start (with a new tournament).
+	static constexpr int ROLL_MODES = 9;
 	bool let_it_roll = false;
 	int roll_mode = 0;
 	bool roll_fresh = true;
@@ -62,7 +63,7 @@ public:
 	std::wstring lflist_name = L"No Banlist";
 	int allowed_cards = 5;
 	int mode = 0;
-	int ffa_format = -1;			// free-for-all rooms: -1 = a random one of these each duel, 0 = free-for-all, 1 = 2v2, 2 = 1v1v2, 3 = 1v3
+	int ffa_format = -1;			// free-for-all rooms: -1 = a random one of 0-3 each duel, 0 = free-for-all, 1 = 2v2, 2 = 1v1v2, 3 = 1v3, 4 = Speed Square
 	int time_limit = 0;
 	int duel_rule = 5;
 	bool no_check_deck = true;

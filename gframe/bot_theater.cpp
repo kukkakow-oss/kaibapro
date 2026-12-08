@@ -111,7 +111,7 @@ void BotTheater::Load() {
 		else if(key == "tournament_format") tournament_format = (value.find("robin") != std::string::npos || value == "1") ? 1 : 0;
 		else if(key == "tournament_pause") tournament_pause = ToInt(value, tournament_pause);
 		else if(key == "let_it_roll") let_it_roll = ToInt(value, 0) != 0;
-		else if(key == "let_it_roll_mode") roll_mode = std::max(0, std::min(8, ToInt(value, 0)));
+		else if(key == "let_it_roll_mode") roll_mode = std::max(0, std::min(ROLL_MODES, ToInt(value, 0)));
 		else if(key == "let_it_roll_fresh") roll_fresh = ToInt(value, 1) != 0;
 		else if(key == "python") python = FromUTF8(value.c_str());
 		else if(key == "script") script = FromUTF8(value.c_str());
@@ -119,7 +119,8 @@ void BotTheater::Load() {
 		else if(key == "lflist") lflist_name = FromUTF8(value.c_str());
 		else if(key == "allowed_cards") allowed_cards = ToInt(value, allowed_cards);
 		else if(key == "mode") mode = ToInt(value, mode);
-		else if(key == "ffa_format") ffa_format = value == "ffa" ? 0 : value == "2v2" ? 1 : value == "1v1v2" ? 2 : value == "1v3" ? 3 : -1;
+		else if(key == "ffa_format") ffa_format = value == "ffa" ? 0 : value == "2v2" ? 1 : value == "1v1v2" ? 2 : value == "1v3" ? 3
+			: value == "speed_square" ? 4 : -1;
 		else if(key == "time_limit") time_limit = ToInt(value, time_limit);
 		else if(key == "duel_rule") duel_rule = ToInt(value, duel_rule);
 		else if(key == "no_check_deck") no_check_deck = ToInt(value, 1) != 0;
@@ -226,14 +227,15 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "# Four-player rooms (by ffa_format): free-for-all = four decks a duel, the winners go\n");
 	std::fprintf(fp, "# through (entrants = decks, 5-64); 2v2 = fixed teams of two (entrants = teams); 1v3 =\n");
 	std::fprintf(fp, "# always round robin, each solo deck against each fixed team of three (entrants = how\n");
-	std::fprintf(fp, "# many solos, and as many trios). There are no random or 1v1v2 tournaments.\n");
+	std::fprintf(fp, "# many solos, and as many trios); Speed Square as free-for-all. There are no random or\n");
+	std::fprintf(fp, "# 1v1v2 tournaments.\n");
 	std::fprintf(fp, "tournament = %d\n", tournament ? 1 : 0);
 	std::fprintf(fp, "tournament_entrants = %d\n", tournament_entrants);
 	std::fprintf(fp, "tournament_format = %s\n", tournament_format == 1 ? "roundrobin" : "single");
 	std::fprintf(fp, "tournament_pause = %d\n", tournament_pause);
-	std::fprintf(fp, "# Let it roll (also set in the host window): each room plays a random one of eight\n");
+	std::fprintf(fp, "# Let it roll (also set in the host window): each room plays a random one of nine\n");
 	std::fprintf(fp, "# modes with fixed settings, and when it's over the next one starts by itself.\n");
-	std::fprintf(fp, "# let_it_roll_mode is the mode being played (1-8, 0 = none yet) and let_it_roll_fresh\n");
+	std::fprintf(fp, "# let_it_roll_mode is the mode being played (1-9, 0 = none yet) and let_it_roll_fresh\n");
 	std::fprintf(fp, "# says its first room hasn't started; both are kept so a paused roll carries on.\n");
 	std::fprintf(fp, "let_it_roll = %d\n", let_it_roll ? 1 : 0);
 	std::fprintf(fp, "let_it_roll_mode = %d\n", roll_mode);
@@ -248,8 +250,10 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "# random = a random one of these each duel; ffa = everyone\n");
 	std::fprintf(fp, "# for themselves; 2v2; 1v1v2 (the two players on their own get double LP); 1v3 (the\n");
 	std::fprintf(fp, "# player on their own gets double LP, the other three half). Teams and seats are random.\n");
-	static const char* formats[] = { "ffa", "2v2", "1v1v2", "1v3" };
-	std::fprintf(fp, "ffa_format = %s\n", (ffa_format >= 0 && ffa_format < 4) ? formats[ffa_format] : "random");
+	std::fprintf(fp, "# speed_square = free-for-all on the 7x7 Speed Square field (SPEED_SQUARE.md; not one\n");
+	std::fprintf(fp, "# of the random ones).\n");
+	static const char* formats[] = { "ffa", "2v2", "1v1v2", "1v3", "speed_square" };
+	std::fprintf(fp, "ffa_format = %s\n", (ffa_format >= 0 && ffa_format < 5) ? formats[ffa_format] : "random");
 	std::fclose(fp);
 }
 
@@ -362,7 +366,9 @@ void BotTheater::ReadFromHostWindow() {
 	}
 }
 
-// Let it roll's eight modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
+constexpr int BotTheater::ROLL_MODES;	// (std::min and std::max take it by reference)
+
+// Let it roll's nine modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
 // Master Rules 2020, decks not checked but shuffled, 1 card a draw, tag duels with split zones
 // and clockwise turns, room name "Game", no password.
 struct RollMode {
@@ -372,7 +378,7 @@ struct RollMode {
 	int entrants;	// for a tournament (0 = a single duel)
 	int format;		// tournament: 0 single elimination (free-for-all: winners advance), 1 round robin
 };
-static const RollMode roll_modes[8] = {
+static const RollMode roll_modes[BotTheater::ROLL_MODES] = {
 	{ L"Single duel tournament", L"8 duelists, single elimination", MODE_SINGLE, -1, 10000, 1, 8, 0 },
 	{ L"Match tournament", L"8 duelists, single elimination, best of three", MODE_MATCH, -1, 4000, 4, 8, 0 },
 	{ L"Tag duel tournament", L"8 teams of two (16 decks), single elimination", MODE_TAG, -1, 20000, 1, 8, 0 },
@@ -381,21 +387,22 @@ static const RollMode roll_modes[8] = {
 	{ L"4-player 1v1v2 duel", L"one duel: two on their own against a team of two", MODE_FOUR, 2, 10000, 0, 0, 0 },
 	{ L"4-player 1v3 round robin", L"3 solo decks against 3 teams of three (12 decks)", MODE_FOUR, 3, 6000, 0, 3, 1 },
 	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0 },
+	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0 },
 };
 
 int BotTheater::FfaFormat() const {
-	if(roll_room && roll_mode >= 1 && roll_mode <= 8)
+	if(roll_room && roll_mode >= 1 && roll_mode <= ROLL_MODES)
 		return roll_modes[roll_mode - 1].four_format;
 	return ffa_format;
 }
 
 std::wstring BotTheater::RollModeTitle(int roll) const {
-	return (roll >= 1 && roll <= 8) ? roll_modes[roll - 1].title : L"";
+	return (roll >= 1 && roll <= ROLL_MODES) ? roll_modes[roll - 1].title : L"";
 }
 
 // The host window, filled in for the current Let it roll mode (the game hosts from it).
 void BotTheater::ApplyRollSettings() {
-	if(roll_mode < 1 || roll_mode > 8)
+	if(roll_mode < 1 || roll_mode > ROLL_MODES)
 		return;
 	const RollMode& r = roll_modes[roll_mode - 1];
 	auto* lf = mainGame->cbHostLFlist;
@@ -423,7 +430,7 @@ void BotTheater::ApplyRollSettings() {
 // The room (or, for a tournament mode, the tournament) is over: pick the next mode, and show it
 // for a moment (tournament_pause seconds, at least 5) before it starts. GUI lock held.
 void BotTheater::RollNextMode() {
-	roll_mode = 1 + (int)(std::random_device()() % 8);
+	roll_mode = 1 + (int)(std::random_device()() % ROLL_MODES);
 	roll_fresh = true;
 	Save();
 	const RollMode& r = roll_modes[roll_mode - 1];
@@ -444,16 +451,21 @@ int BotTheater::ModeOfListItem(int item, int* four_format) {
 			*four_format = item - 4;	// -1 random, 0 free-for-all, 1 2v2, 2 1v1v2, 3 1v3
 		return MODE_FOUR;
 	}
-	if(item == 8)
+	if(item == 8) {
+		if(four_format)
+			*four_format = 4;	// Speed Square
+		return MODE_FOUR;
+	}
+	if(item == 9)
 		return MODE_FIVE;
 	return item;
 }
 
 int BotTheater::ListItemOfMode(int mode, int four_format) {
 	if(mode == MODE_FOUR)
-		return 4 + std::max(-1, std::min(3, four_format));
+		return four_format == 4 ? 8 : 4 + std::max(-1, std::min(3, four_format));
 	if(mode == MODE_FIVE)
-		return 8;
+		return 9;
 	return mode;
 }
 
@@ -472,8 +484,8 @@ void BotTheater::OnHostConfirm() {
 	if(chkLetItRoll && chkLetItRoll->isChecked()) {
 		// Let it roll: the host window gets the mode's settings (the ones saved for ordinary
 		// rooms are kept). Ticking it starts afresh: a new mode, and the current tournament put away.
-		if(!let_it_roll || roll_mode < 1 || roll_mode > 8) {
-			roll_mode = 1 + (int)(std::random_device()() % 8);
+		if(!let_it_roll || roll_mode < 1 || roll_mode > ROLL_MODES) {
+			roll_mode = 1 + (int)(std::random_device()() % ROLL_MODES);
 			roll_fresh = true;
 		}
 		let_it_roll = true;
@@ -501,11 +513,12 @@ void BotTheater::OnHostConfirm() {
 	room_is_four = (mode == MODE_FOUR);
 	room_is_five = (mode == MODE_FIVE);
 	room_password = password;
-	// no five-a-side tournaments (yet); in four-player rooms, free-for-all, 2v2 and 1v3 ones
-	room_is_tournament = tournament && !room_is_five && (!room_is_four || ffa_format == 0 || ffa_format == 1 || ffa_format == 3);
+	// no five-a-side tournaments (yet); in four-player rooms, free-for-all, 2v2, 1v3 and Speed Square ones
+	room_is_tournament = tournament && !room_is_five
+		&& (!room_is_four || ffa_format == 0 || ffa_format == 1 || ffa_format == 3 || ffa_format == 4);
 	if(tournament && room_is_four && !room_is_tournament)
-		mainGame->AddChatMsg(L"Bot Theater: four-player tournaments are free-for-all, 2v2 or 1v3 (choose one in Duel Mode), "
-			L"so this room is a single duel.", 8);
+		mainGame->AddChatMsg(L"Bot Theater: four-player tournaments are free-for-all, 2v2, 1v3 or Speed Square (choose one in "
+			L"Duel Mode), so this room is a single duel.", 8);
 }
 
 void BotTheater::OnTypeChange(unsigned char selftype) {
@@ -1524,7 +1537,7 @@ bool BotTheater::LaunchBots(std::wstring& error) {
 		args += L" --password \"" + room_password + L"\"";
 	int entrants = tournament_entrants, format = tournament_format, four = ffa_format;
 	if(roll_room) {
-		const RollMode& r = roll_modes[std::max(1, std::min(8, roll_mode)) - 1];
+		const RollMode& r = roll_modes[std::max(1, std::min(ROLL_MODES, roll_mode)) - 1];
 		entrants = r.entrants;
 		format = r.format;
 		four = r.four_format;
@@ -1535,7 +1548,7 @@ bool BotTheater::LaunchBots(std::wstring& error) {
 		wchar_t tbuf[96];
 		if(room_is_four)	// four-player rooms: the kind of tournament (free-for-all, 2v2 or 1v3)
 			myswprintf(tbuf, L" --tournament --entrants %d --four-format %ls --format %ls", entrants,
-				four == 1 ? L"2v2" : four == 3 ? L"1v3" : L"ffa", format == 1 ? L"roundrobin" : L"single");
+				four == 1 ? L"2v2" : four == 3 ? L"1v3" : L"ffa", format == 1 ? L"roundrobin" : L"single");	// (Speed Square: as free-for-all)
 		else
 			myswprintf(tbuf, L" --tournament --entrants %d --format %ls", entrants,
 				format == 1 ? L"roundrobin" : L"single");
