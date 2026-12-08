@@ -77,6 +77,11 @@ P Pendulum Zone (also usable as an ordinary Spell/Trap Zone), F Field Zone.
 - **Winning.** The last player standing wins. The order players were eliminated in is kept, for
   tournaments later.
 
+## Speed Square
+
+A free-for-all on a 7x7 field with its own zone, attack and Pendulum Zone rules: see
+SPEED_SQUARE.md.
+
 ## Team matches
 
 A four-player room plays one of four formats: everyone for themselves (free-for-all), 2v2,

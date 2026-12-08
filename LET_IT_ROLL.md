@@ -1,7 +1,7 @@
 # Let it roll (Bot Theater)
 
 Tick **Let it roll** in the host window (right of Time Limit) and Host: each room plays a
-random one of eight modes, and when it's over the next one is picked, shown for a moment
+random one of nine modes, and when it's over the next one is picked, shown for a moment
 ("LET IT ROLL", with what's next up and a countdown of `tournament_pause` seconds, at least 5;
 Enter starts it at once, Esc pauses) and started, with new decks. A tournament mode carries on
 match by match until the tournament is over, as an ordinary tournament does, and then the next
@@ -28,7 +28,8 @@ Your own host settings are kept (Let it roll only fills in the window for its ro
 | 5 | 4-player 2v2 | 6000 | 0 | single elimination, 8 teams of two (16 decks) |
 | 6 | 4-player 1v1v2 | 10000 | 0 | none: one duel (4 decks) |
 | 7 | 4-player 1v3 | 6000 | 0 | round robin, 3 solos against 3 teams of three (12 decks) |
-| 8 | Five-a-side | 20000 | 0 | none: one duel (10 decks) |
+| 8 | Five-a-side | 50000 | 0 | none: one duel (10 decks) |
+| 9 | Speed Square (SPEED_SQUARE.md) | 6000 | 0 | 16 decks, four to a duel, the winners go through |
 
 ## How it's built
 
