@@ -63,9 +63,11 @@ an attack-target choice was aimed at a teammate, a teammate was offered as the o
 duel ended with opponents of the winner still in.
 
 `-speed` plays four-player duels on the Speed Square field (SPEED_SQUARE.md). The note then
-adds `ss aN fN` (attacks declared and field states checked) and `SSBUG:...` if a card was in a
-Monster Zone 0 or 4, a card other than a Pendulum Scale was in a Pendulum Zone, two cards were in
-one square, or an attack was declared from a zone that may not attack that player or monster.
+adds `ss aN fN tN` (attacks declared, field states and other players' monsters offered as
+Tributes checked) and `SSBUG:...` if a card was in a Monster Zone 0 or 4, a card other than a
+Pendulum Scale was in a Pendulum Zone, two cards were in one square, an attack was declared from a
+zone that may not attack that player or monster, or someone else's monster outside the player's
+Main Monster Zones was offered as a Tribute (Soul Exchange and Ra - Sphere Mode in the hand excepted).
 
 A deck line with ten decks is played as a five-a-side duel (two teams of five, one column
 each; see FIVE_A_SIDE.md): decks 1-5 are team 0's members in turn order, decks 6-10 team 1's.
