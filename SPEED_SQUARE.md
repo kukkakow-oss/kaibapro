@@ -47,7 +47,12 @@ A ED  MD   F   GY   B              portrait, Extra Deck, Deck, Field Zone, GY, b
 - **Spell & Trap Zones** (the middle ring): three each. **Pendulum Zones** are its corners, each
   shared by the two players beside it, for Pendulum Scales only. Either of them may put a scale
   there, and it counts for both: a player may Pendulum Summon with their own scales, a neighbour's,
-  or one of each. "Your Pendulum Zone" means the two corners beside you, whoever put the cards
+  or one of each. A Pendulum Zone is in no Monster Zone's column, but while a card there has one of
+  its own effects activated or resolved, it counts as being in its controller's nearer side column
+  (the left Pendulum Zone in the column of Main Monster Zone 1, the right one in that of Main
+  Monster Zone 3), for its sequence (`Card.GetSequence()` gives 1 or 3) and its column. So a
+  Vaylantz card can Special Summon itself to that corner; if the corner is taken, the full-field
+  rule sends it to the GY (a Pendulum Monster from the field: face-up to the Extra Deck). "Your Pendulum Zone" means the two corners beside you, whoever put the cards
   there; "your opponent's Pendulum Zone" means the two you don't share. A card leaving a Pendulum
   Zone goes to its owner's GY, Extra Deck and so on, as usual.
 - **Outer ring**: Extra Deck, Deck, Field Zone, GY and banished cards, which are in no column;

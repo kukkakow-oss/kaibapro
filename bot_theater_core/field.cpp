@@ -501,7 +501,11 @@ int32_t field::grid_column(card* pcard, card_set* cset, uint32_t* own_mzone, uin
 	*own_mzone = *own_szone = 0;
 	uint8_t p = pcard->current.controler;
 	int32_t x, y, fx, fy, rx, ry;
-	if(!grid_point(p, pcard->current.location, pcard->current.sequence, &x, &y))
+	// (Speed Square: a Pendulum Zone card using its own effect is in its nearer side column, as
+	// if in that Spell & Trap Zone; every zone of that column counts, that one included)
+	uint8_t seq = pendulum_column_sequence(pcard);
+	bool moved = (seq != pcard->current.sequence);
+	if(!grid_point(p, pcard->current.location, seq, &x, &y))
 		return 0;
 	grid_frame(p, &fx, &fy, &rx, &ry);
 	int32_t zones = 0;
@@ -511,7 +515,7 @@ int32_t field::grid_column(card* pcard, card_set* cset, uint32_t* own_mzone, uin
 			uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
 			if(!grid_zones_at(px, py, location, ps, ss))
 				continue;
-			bool self_zone = (t == 0 && location == pcard->current.location);
+			bool self_zone = (t == 0 && location == pcard->current.location && !moved);
 			if(!self_zone) {
 				++zones;
 				card* other = grid_card_at(px, py, location);
@@ -521,7 +525,7 @@ int32_t field::grid_column(card* pcard, card_set* cset, uint32_t* own_mzone, uin
 			uint32_t bit = grid_own_bits(p, px, py, location);
 			if(location == LOCATION_MZONE && !(t == 0 && pcard->current.location == LOCATION_MZONE))
 				*own_mzone |= bit;
-			if(location == LOCATION_SZONE && !(t == 0 && pcard->current.location == LOCATION_SZONE))
+			if(location == LOCATION_SZONE && !(t == 0 && pcard->current.location == LOCATION_SZONE && !moved))
 				*own_szone |= bit;
 		}
 	}
@@ -1384,6 +1388,33 @@ card* field::get_field_card(uint8_t playerid, uint32_t general_location, uint8_t
 * finds no zone is sent to the GY by the engine's usual no-zone handling, and a Token isn't
 * created.
 */
+/**
+* Speed Square: while a card in a Pendulum Zone (a corner of the middle ring, in no Monster Zone's
+* column) has one of its own effects activated or resolved, it counts as being in its
+* controller's nearer side column: the left Pendulum Zone (0) as Spell & Trap Zone 1, above Main
+* Monster Zone 1; the right one (4) as Spell & Trap Zone 3. Returns the sequence to use for it
+* (its own otherwise), for Card.GetSequence() and its column.
+*/
+uint8_t field::pendulum_column_sequence(card* pcard) const {
+	uint8_t seq = pcard->current.sequence;
+	if(!speed_square() || pcard->current.location != LOCATION_SZONE || !pcard->current.pzone || (seq != 0 && seq != 4))
+		return seq;
+	effect* peffect = core.reason_effect;
+	if(!peffect || !(peffect->type & EFFECT_TYPE_ACTIONS) || peffect->get_handler() != pcard)
+		return seq;
+	return seq == 0 ? 1 : 3;
+}
+// Whether zone (a mask of playerid's zones in location) names a zone that exists.
+bool field::zone_exists(uint8_t playerid, uint32_t location, uint32_t zone) const {
+	for(uint8_t seq = 0; seq < 7; ++seq) {
+		if(!(zone & (0x1U << seq)))
+			continue;
+		int32_t x, y;
+		if(player_count == 2 || grid_point(playerid, location, seq, &x, &y))
+			return true;
+	}
+	return false;
+}
 bool field::full_field_relief() const {
 	if(!speed_square())
 		return false;

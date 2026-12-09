@@ -535,6 +535,8 @@ public:
 	int32_t is_location_useable(uint8_t playerid, uint32_t general_location, uint8_t sequence) const;
 	int32_t is_place_useable(uint8_t playerid, uint32_t location, uint8_t sequence, uint8_t pzone) const;
 	bool full_field_relief() const;
+	uint8_t pendulum_column_sequence(card* pcard) const;
+	bool zone_exists(uint8_t playerid, uint32_t location, uint32_t zone) const;
 	int32_t full_field_count(int32_t count, uint8_t playerid, uint32_t location, uint32_t zone = 0xff) const;
 	uint32_t get_split_zone_mask(uint8_t playerid, uint32_t uplayer) const;
 	int32_t is_location_useable_split(uint8_t playerid, uint32_t general_location, uint8_t sequence, uint32_t uplayer) const;

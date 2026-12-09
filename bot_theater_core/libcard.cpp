@@ -852,7 +852,8 @@ int32_t scriptlib::card_get_sequence(lua_State *L) {
 	check_param_count(L, 1);
 	check_param(L, PARAM_TYPE_CARD, 1);
 	card* pcard = *(card**) lua_touserdata(L, 1);
-	lua_pushinteger(L, pcard->current.sequence);
+	// (Speed Square: a Pendulum Zone card's own effects see it in its nearer side column)
+	lua_pushinteger(L, pcard->pduel->game_field->pendulum_column_sequence(pcard));
 	return 1;
 }
 int32_t scriptlib::card_get_previous_sequence(lua_State *L) {

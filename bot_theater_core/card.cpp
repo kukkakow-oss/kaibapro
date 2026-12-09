@@ -3548,7 +3548,10 @@ int32_t card::is_can_be_special_summoned(effect* reason_effect, uint32_t sumtype
 	if(is_status(STATUS_FORBIDDEN))
 		return FALSE;
 	if(zone != 0xff) {
-		if(pduel->game_field->get_useable_count(this, toplayer, LOCATION_MZONE, sumplayer, LOCATION_REASON_TOFIELD, zone, 0) <= 0)
+		// (Speed Square full-field rule: a card's effect may name a zone that's taken; the card
+		// then goes to the GY)
+		if(pduel->game_field->get_useable_count(this, toplayer, LOCATION_MZONE, sumplayer, LOCATION_REASON_TOFIELD, zone, 0) <= 0
+			&& !(pduel->game_field->full_field_relief() && pduel->game_field->zone_exists(toplayer, LOCATION_MZONE, zone)))
 			return FALSE;
 	}
 	pduel->game_field->save_lp_cost();
