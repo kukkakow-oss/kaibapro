@@ -28,17 +28,36 @@ bool field::check_response(size_t vector_size, int32_t min_len, int32_t max_len)
 	}
 	return true;
 }
+/**
+* Sorts the effects about to be listed for playerid and, in Speed Square, tells playerid's bot which
+* of them only summon and could be activated only thanks to the full-field rule with no zone at all
+* (HINT_BOT_FUTILE, data = the effect's index in the list).
+*/
+void field::sort_select_chains(uint8_t playerid) {
+	std::sort(core.select_chains.begin(), core.select_chains.end(), chain::chain_operation_sort);
+	if(!speed_square())
+		return;
+	for(size_t i = 0; i < core.select_chains.size(); ++i) {
+		effect* peffect = core.select_chains[i].triggering_effect;
+		if(!peffect || !peffect->full_field_futile)
+			continue;
+		pduel->write_buffer8(MSG_HINT);
+		pduel->write_buffer8(HINT_BOT_FUTILE);
+		pduel->write_player(playerid);
+		pduel->write_buffer32((uint32_t)i);
+	}
+}
 int32_t field::select_battle_command(uint16_t step, uint8_t playerid) {
 	if(step == 0 && player_count > 2 && !is_in_duel(playerid)) {
 		returns.ivalue[0] = 3;	// four players: a player who is out goes to the End Phase
 		return TRUE;
 	}
 	if(step == 0) {
+		sort_select_chains(playerid);
 		pduel->write_buffer8(MSG_SELECT_BATTLECMD);
 		pduel->write_player(playerid);
 		//Activatable
 		pduel->write_buffer8((uint8_t)core.select_chains.size());
-		std::sort(core.select_chains.begin(), core.select_chains.end(), chain::chain_operation_sort);
 		for(const auto& ch : core.select_chains) {
 			effect* peffect = ch.triggering_effect;
 			card* pcard = peffect->get_handler();
@@ -90,6 +109,7 @@ int32_t field::select_idle_command(uint16_t step, uint8_t playerid) {
 		return TRUE;
 	}
 	if(step == 0) {
+		sort_select_chains(playerid);
 		pduel->write_buffer8(MSG_SELECT_IDLECMD);
 		pduel->write_player(playerid);
 		//idle summon
@@ -132,9 +152,8 @@ int32_t field::select_idle_command(uint16_t step, uint8_t playerid) {
 			pduel->write_buffer8(pcard->current.location);
 			pduel->write_buffer8(pcard->current.sequence);
 		}
-		//idle activate
+		//idle activate (sorted above)
 		pduel->write_buffer8((uint8_t)core.select_chains.size());
-		std::sort(core.select_chains.begin(), core.select_chains.end(), chain::chain_operation_sort);
 		for(const auto& ch : core.select_chains) {
 			effect* peffect = ch.triggering_effect;
 			card* pcard = peffect->get_handler();
@@ -362,6 +381,7 @@ int32_t field::select_chain(uint16_t step, uint8_t playerid, uint8_t spe_count, 
 			}
 			return TRUE;
 		}
+		sort_select_chains(playerid);
 		pduel->write_buffer8(MSG_SELECT_CHAIN);
 		pduel->write_player(playerid);
 		pduel->write_buffer8((uint8_t)core.select_chains.size());
@@ -373,8 +393,7 @@ int32_t field::select_chain(uint16_t step, uint8_t playerid, uint8_t spe_count, 
 			if(p != playerid)
 				others_timing |= core.hint_timing[p];
 		pduel->write_buffer32(others_timing);
-		std::sort(core.select_chains.begin(), core.select_chains.end(), chain::chain_operation_sort);
-		for(const auto& ch : core.select_chains) {
+		for(const auto& ch : core.select_chains) {	// (sorted above)
 			effect* peffect = ch.triggering_effect;
 			card* pcard = peffect->get_handler();
 			if(peffect->is_flag(EFFECT_FLAG_FIELD_ONLY))

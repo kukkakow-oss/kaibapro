@@ -247,6 +247,51 @@ int32_t effect::get_required_handorset_effects(effect_set* eset, uint8_t playeri
 // check if an EFFECT_TYPE_ACTIONS effect can be activated
 // for triggering effects, it checks EFFECT_FLAG_DAMAGE_STEP, EFFECT_FLAG_SET_AVAILABLE
 int32_t effect::is_activateable(uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup) {
+	ff_plain = ff_relieved = false;
+	int32_t result = is_activateable_trials(playerid, e, neglect_cond, neglect_cost, neglect_target, neglect_loc, neglect_faceup);
+	full_field_futile = false;
+	if(result && ff_relieved && !ff_plain && only_summons()) {
+		// It took the full-field rule, with a zone count of 0. Unless it could also be activated
+		// with the zones counted as they are (another choice it allows has room), whatever it
+		// summons would go to the GY.
+		field* pfield = pduel->game_field;
+		uint8_t saved_mask = trial_mask, saved_player = trial_player;
+		bool saved_touched = trial_touched, saved_off = pfield->core.full_field_off;
+		pfield->core.full_field_off = true;
+		int32_t plain = is_activateable_trials(playerid, e, neglect_cond, neglect_cost, neglect_target, neglect_loc, neglect_faceup);
+		pfield->core.full_field_off = saved_off;
+		trial_mask = saved_mask;
+		trial_player = saved_player;
+		trial_touched = saved_touched;
+		full_field_futile = !plain;
+	}
+	return result;
+}
+// Speed Square: an effect whose categories say it only summons (Normal/Special/Fusion Summons and
+// Tokens, from wherever)
+bool effect::only_summons() const {
+	const uint32_t summoning = 0x100 | 0x200 | 0x40000000;	// CATEGORY_SUMMON, _SPECIAL_SUMMON, _FUSION_SUMMON
+	const uint32_t describing = 0x400 | 0x40 | 0x4000000 | 0x8000000;	// _TOKEN, _DECKDES, _LEAVE_GRAVE, _GRAVE_SPSUMMON
+	return (category & summoning) && !(category & ~(summoning | describing));
+}
+// One check (one "opponent", with four players): notes whether it needed the full-field rule's
+// help with a zone count that was 0.
+int32_t effect::is_activateable_once(uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup) {
+	field* pfield = pduel->game_field;
+	bool saved = pfield->core.full_field_zero;
+	pfield->core.full_field_zero = false;
+	int32_t ok = is_activateable_check(playerid, e, neglect_cond, neglect_cost, neglect_target, neglect_loc, neglect_faceup);
+	bool relieved = pfield->core.full_field_zero;
+	pfield->core.full_field_zero = saved || relieved;
+	if(ok) {
+		if(relieved)
+			ff_relieved = true;
+		else
+			ff_plain = true;
+	}
+	return ok;
+}
+int32_t effect::is_activateable_trials(uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup) {
 	field* pfield = pduel->game_field;
 	// Only effects that start a chain link get a chosen opponent; continuous effects (and two-player
 	// duels) are checked once, as they are.
@@ -290,7 +335,7 @@ int32_t effect::is_activateable(uint8_t playerid, const tevent& e, int32_t negle
 	}
 	return mask ? TRUE : FALSE;
 }
-int32_t effect::is_activateable_once(uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup) {
+int32_t effect::is_activateable_check(uint8_t playerid, const tevent& e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup) {
 	if(!(type & EFFECT_TYPE_ACTIONS))
 		return FALSE;
 	if(!check_count_limit(playerid))

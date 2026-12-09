@@ -81,6 +81,13 @@ public:
 	// Four players: is_activateable tries each opponent in turn; the opponents it worked for
 	// (bit per player) and whether the checks looked at "the opponent" at all.
 	int32_t is_activateable_once(uint8_t playerid, const tevent &e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup);
+	int32_t is_activateable_trials(uint8_t playerid, const tevent &e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup);
+	int32_t is_activateable_check(uint8_t playerid, const tevent &e, int32_t neglect_cond, int32_t neglect_cost, int32_t neglect_target, int32_t neglect_loc, int32_t neglect_faceup);
+	// Speed Square: the last is_activateable() said yes only thanks to the full-field rule, with no
+	// zone at all, for an effect that only summons (HINT_BOT_FUTILE)
+	bool full_field_futile{ false };
+	bool ff_plain{ false }, ff_relieved{ false };
+	bool only_summons() const;
 	uint8_t trial_mask{ 0 };
 	uint8_t trial_player{ PLAYER_NONE };
 	bool trial_touched{ false };

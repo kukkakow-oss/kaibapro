@@ -1416,7 +1416,7 @@ bool field::zone_exists(uint8_t playerid, uint32_t location, uint32_t zone) cons
 	return false;
 }
 bool field::full_field_relief() const {
-	if(!speed_square())
+	if(!speed_square() || core.full_field_off)
 		return false;
 	effect* peffect = core.reason_effect;
 	return peffect && (peffect->type & EFFECT_TYPE_ACTIONS);
@@ -1441,6 +1441,8 @@ int32_t field::full_field_count(int32_t count, uint8_t playerid, uint32_t locati
 		if(usual > named)
 			usual = named;
 	}
+	if(count <= 0 && usual > 0)
+		core.full_field_zero = true;
 	return count > usual ? count : usual;
 }
 /**

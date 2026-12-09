@@ -372,6 +372,11 @@ inline bool check_playerid(int32_t playerid) {
 #define BOT_CHAIN_ACTIVATE		0x1		// a card's activation (not an effect of a card already face-up)
 #define BOT_CHAIN_FROM_HAND		0x2		// ...activated from the hand
 #define BOT_CHAIN_QUICK			0x4		// a Quick Effect
+// Bot Theater, Speed Square: sent to a player just before MSG_SELECT_IDLECMD or MSG_SELECT_CHAIN,
+// once for each listed effect (data = its index in the list) that only summons and could be
+// activated only because of the full-field rule, with no zone at all for what it summons (so all
+// of it would go to the GY); the bots leave those alone. The game ignores it.
+#define HINT_BOT_FUTILE			21
 //
 #define CHINT_TURN				1
 #define CHINT_CARD				2

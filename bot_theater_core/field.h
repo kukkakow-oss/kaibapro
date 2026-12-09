@@ -296,6 +296,8 @@ struct processor {
 	uint8_t trial_opponent{ PLAYER_NONE };
 	uint8_t proc_user{ PLAYER_NONE };	// Speed Square: a player checking a Pendulum Summon procedure on a card in their Pendulum Zone that someone else controls
 	card_set full_field_sent;	// Speed Square: cards the full-field rule sent to the GY this chain link
+	mutable bool full_field_zero{ false };	// Speed Square: the full-field rule raised a zone count from 0 (HINT_BOT_FUTILE)
+	bool full_field_off{ false };	// Speed Square: checking an activation without the full-field rule
 	uint8_t attack_target_player{ PLAYER_NONE };
 	uint32_t limit_extra_summon_zone{ 0 };
 	uint32_t limit_extra_summon_releasable{ 0 };
@@ -783,6 +785,7 @@ public:
 	int32_t rock_paper_scissors(uint16_t step, uint8_t repeat);
 
 	bool check_response(size_t vector_size, int32_t min_len, int32_t max_len) const;
+	void sort_select_chains(uint8_t playerid);
 	int32_t select_battle_command(uint16_t step, uint8_t playerid);
 	int32_t select_idle_command(uint16_t step, uint8_t playerid);
 	int32_t select_effect_yes_no(uint16_t step, uint8_t playerid, uint32_t description, card* pcard);

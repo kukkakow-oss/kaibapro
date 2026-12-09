@@ -106,7 +106,12 @@ WindBot reads the Speed Square byte at the end of the four-player start message 
   then the zone facing a player with no monsters, then one facing a monster it beats (fewer LP
   first), never one facing a player who is out if there's another; a corner before the centre;
 - counts a neighbour's Pendulum Scale in a shared corner as its own (scale placement, Pendulum
-  Summons).
+  Summons);
+- never activates an effect that only summons when everything it would summon would go to the GY
+  under the full-field rule. The engine works this out (the effect's categories say it only
+  summons, its activation check passed only because the full-field rule raised a zone count from
+  0, and it would fail with the zones counted as they are) and tells the bot just before the idle,
+  battle or chain prompt (`HINT_BOT_FUTILE`, the host passes it to that player only).
 
 Including Extra Monster Zone monsters in these checks costs nothing noticeable: the attack plan
 only gets fewer attacker-target pairs to try than in a free-for-all, never more.
