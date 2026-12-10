@@ -47,11 +47,12 @@ picked at random.
   - "equipspell", when an Equip Spell is activated from the hand: "Take {1}, {0}!", {0} being
     the monster it targets and {1} "the" and its name in lower case.
   - "spelltrap", for a Normal or Continuous Spell from the hand, a Quick-Play Spell or a
-    Normal or Continuous Trap that isn't answering an opponent, or a Pendulum Scale: "{0}!"
+    Normal or Continuous Trap that isn't chained to an opponent's card or effect (including one
+    starting a chain, even just after their summon or attack), or a Pendulum Scale: "{0}!"
     (sentence case).
-  - "response", for a Quick-Play Spell or a Normal or Continuous Trap answering an opponent's
-    activation (the chain link before it is theirs), summon or attack (with no chain, just
-    after it): "Not so fast!  {0}!" or "Too slow!  {0}!" (sentence case).
+  - "response", for a Quick-Play Spell or a Normal or Continuous Trap chained to an opponent's
+    card or effect (the chain link before it is theirs): "Not so fast!  {0}!" or "Too slow!
+    {0}!" (sentence case).
   - "ritualspell", for a Ritual Spell, said only half the time (a coin toss): "I fulfill the
     {0}!", {0} its name in lower case.
   - "countertrap", for a Counter Trap: eight lines, {0} its name in lower case, {1} in
