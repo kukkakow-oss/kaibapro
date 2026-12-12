@@ -14,14 +14,14 @@
 namespace ygo {
 
 ClientField::ClientField() {
-	for(int p = 0; p < 4; ++p) {
+	for(int p = 0; p < MAX_SIDES; ++p) {
 		mzone[p].resize(7, 0);
 		szone[p].resize(8, 0);
 	}
 	rnd.reset((uint_fast32_t)std::random_device()());
 }
 ClientField::~ClientField() {
-	for (int i = 0; i < 4; ++i) {
+	for (int i = 0; i < MAX_SIDES; ++i) {
 		for (auto& card : deck[i]) {
 			delete card;
 		}
@@ -60,7 +60,7 @@ ClientField::~ClientField() {
 	overlay_cards.clear();
 }
 void ClientField::Clear() {
-	for(int i = 0; i < 4; ++i) {
+	for(int i = 0; i < MAX_SIDES; ++i) {
 		for(auto cit = deck[i].begin(); cit != deck[i].end(); ++cit)
 			delete *cit;
 		deck[i].clear();
@@ -95,10 +95,11 @@ void ClientField::Clear() {
 	for(auto sit = overlay_cards.begin(); sit != overlay_cards.end(); ++sit)
 		delete *sit;
 	overlay_cards.clear();
-	extra_p_count[0] = 0;
-	extra_p_count[1] = 0;
-	player_desc_hints[0].clear();
-	player_desc_hints[1].clear();
+	for(int i = 0; i < MAX_SIDES; ++i) {
+		extra_p_count[i] = 0;
+		player_desc_hints[i].clear();
+	}
+	pile_clock = 0;
 	chains.clear();
 	activatable_cards.clear();
 	summonable_cards.clear();
@@ -232,11 +233,13 @@ void ClientField::AddCard(ClientCard* pcard, int controler, int location, int se
 	case LOCATION_GRAVE: {
 		grave[controler].push_back(pcard);
 		ResetSequence(grave[controler], false);
+		pcard->pileTime = ++pile_clock;
 		break;
 	}
 	case LOCATION_REMOVED: {
 		remove[controler].push_back(pcard);
 		ResetSequence(remove[controler], false);
+		pcard->pileTime = ++pile_clock;
 		break;
 	}
 	case LOCATION_EXTRA: {
@@ -436,7 +439,7 @@ void ClientField::ShowSelectCard(bool buttonok, bool chain) {
 		else if(conti_selecting)
 			mainGame->imageLoading.insert(std::make_pair(mainGame->btnCardSelect[i], selectable_cards[i]->chain_code));
 		else
-			mainGame->btnCardSelect[i]->setImage(imageManager.tCover[selectable_cards[i]->controler + 2]);
+			mainGame->btnCardSelect[i]->setImage(imageManager.tCover[(Side(selectable_cards[i]->controler) & 1) + 2]);
 		mainGame->btnCardSelect[i]->setRelativePosition(irr::core::rect<irr::s32>(startpos + i * 125, 55, startpos + 120 + i * 125, 225));
 		mainGame->btnCardSelect[i]->setPressed(false);
 		mainGame->btnCardSelect[i]->setVisible(true);
@@ -524,7 +527,7 @@ void ClientField::ShowChainCard() {
 		if(selectable_cards[i]->code)
 			mainGame->imageLoading.insert(std::make_pair(mainGame->btnCardSelect[i], selectable_cards[i]->code));
 		else
-			mainGame->btnCardSelect[i]->setImage(imageManager.tCover[selectable_cards[i]->controler + 2]);
+			mainGame->btnCardSelect[i]->setImage(imageManager.tCover[(Side(selectable_cards[i]->controler) & 1) + 2]);
 		mainGame->btnCardSelect[i]->setRelativePosition(irr::core::rect<irr::s32>(startpos + i * 125, 55, startpos + 120 + i * 125, 225));
 		mainGame->btnCardSelect[i]->setPressed(false);
 		mainGame->btnCardSelect[i]->setVisible(true);
@@ -579,7 +582,7 @@ void ClientField::ShowLocationCard() {
 		if(display_cards[i]->code)
 			mainGame->imageLoading.insert(std::make_pair(mainGame->btnCardDisplay[i], display_cards[i]->code));
 		else
-			mainGame->btnCardDisplay[i]->setImage(imageManager.tCover[display_cards[i]->controler + 2]);
+			mainGame->btnCardDisplay[i]->setImage(imageManager.tCover[(Side(display_cards[i]->controler) & 1) + 2]);
 		mainGame->btnCardDisplay[i]->setRelativePosition(irr::core::rect<irr::s32>(startpos + i * 125, 55, startpos + 120 + i * 125, 225));
 		mainGame->btnCardDisplay[i]->setPressed(false);
 		mainGame->btnCardDisplay[i]->setVisible(true);
@@ -688,6 +691,10 @@ void ClientField::ShowSelectOption(int select_hint) {
 void ClientField::ReplaySwap() {
 	if(mainGame->dInfo.isFourPlayer) {
 		RotateFour();
+		return;
+	}
+	if(mainGame->dInfo.isSix) {
+		SwapSix();
 		return;
 	}
 	std::swap(deck[0], deck[1]);
@@ -799,6 +806,49 @@ void ClientField::RotateFour() {
 	BufferIO::CopyWStr(d.names4[d.viewSeat], d.hostname, 20);
 	BufferIO::CopyWStr(d.names4[(d.viewSeat + 2) % 4], d.clientname, 20);
 }
+// Three-a-side: the swap button shows the other team at the bottom (local players 0-2 and 3-5
+// change places).
+void ClientField::SwapSix() {
+	auto& d = mainGame->dInfo;
+	d.viewSeat = (d.viewSeat + 3) % 6;
+	auto turn = [](std::vector<ClientCard*>* lists) { std::rotate(lists, lists + 3, lists + 6); };
+	turn(deck);
+	turn(hand);
+	turn(mzone);
+	turn(szone);
+	turn(grave);
+	turn(remove);
+	turn(extra);
+	std::rotate(extra_p_count, extra_p_count + 3, extra_p_count + 6);
+	std::rotate(player_desc_hints, player_desc_hints + 3, player_desc_hints + 6);
+	std::rotate(d.lp, d.lp + 3, d.lp + 6);
+	std::rotate(d.start_lp6, d.start_lp6 + 3, d.start_lp6 + 6);
+	for(int i = 0; i < 3; ++i)	// wchar_t[16] strings
+		std::swap(d.strLP[i], d.strLP[i + 3]);
+	std::rotate(d.playerOut, d.playerOut + 3, d.playerOut + 6);
+	std::rotate(d.time_left, d.time_left + 3, d.time_left + 6);
+	auto move = [this](ClientCard* pcard) {
+		if(!pcard)
+			return;
+		pcard->controler = (pcard->controler + 3) % 6;
+		GetCardLocation(pcard, &pcard->curPos, &pcard->curRot, true);
+		pcard->is_moving = false;
+	};
+	for(int p = 0; p < 6; ++p) {
+		for(auto lists : { &deck[p], &hand[p], &mzone[p], &szone[p], &grave[p], &remove[p], &extra[p] })
+			for(auto pcard : *lists)
+				move(pcard);
+	}
+	for(auto pcard : overlay_cards)
+		move(pcard);
+	for(auto& chain : chains) {
+		chain.controler = (chain.controler + 3) % 6;
+		GetChainLocation(chain.controler, chain.location, chain.sequence, &chain.chain_pos);
+	}
+	d.isFirst = !d.isFirst;
+	d.isReplaySwapped = !d.isReplaySwapped;
+	disabled_field = (disabled_field >> 16) | (disabled_field << 16);
+}
 void ClientField::RefreshAllCards() {
 	for(int p = 0; p < mainGame->dInfo.players(); ++p) {
 		for(auto cit = deck[p].begin(); cit != deck[p].end(); ++cit) {
@@ -839,11 +889,107 @@ void ClientField::RefreshAllCards() {
 		(*cit)->is_moving = false;
 	}
 }
+int ClientField::Side(int local) {
+	return (mainGame && mainGame->dInfo.isSix && local >= 0 && local < 6) ? local / 3 : local;
+}
+ClientCard* ClientField::SideM(int side, int sequence) const {
+	if(!mainGame->dInfo.isSix)
+		return (side >= 0 && side < MAX_SIDES && sequence >= 0 && sequence < (int)mzone[side].size()) ? mzone[side][sequence] : nullptr;
+	for(int p = side * 3; p < side * 3 + 3 && p >= 0 && p < 6; ++p)
+		if(sequence >= 0 && sequence < (int)mzone[p].size() && mzone[p][sequence])
+			return mzone[p][sequence];
+	return nullptr;
+}
+ClientCard* ClientField::SideS(int side, int sequence) const {
+	if(!mainGame->dInfo.isSix)
+		return (side >= 0 && side < MAX_SIDES && sequence >= 0 && sequence < (int)szone[side].size()) ? szone[side][sequence] : nullptr;
+	for(int p = side * 3; p < side * 3 + 3 && p >= 0 && p < 6; ++p)
+		if(sequence >= 0 && sequence < (int)szone[p].size() && szone[p][sequence])
+			return szone[p][sequence];
+	return nullptr;
+}
+static const std::vector<ClientCard*>* PileOf(const ClientField& f, int player, int location) {
+	switch(location) {
+	case LOCATION_DECK: return &f.deck[player];
+	case LOCATION_HAND: return &f.hand[player];
+	case LOCATION_GRAVE: return &f.grave[player];
+	case LOCATION_REMOVED: return &f.remove[player];
+	case LOCATION_EXTRA: return &f.extra[player];
+	}
+	return nullptr;
+}
+size_t ClientField::SideCount(int side, int location) const {
+	int first = mainGame->dInfo.isSix ? side * 3 : side, last = mainGame->dInfo.isSix ? side * 3 + 2 : side;
+	size_t n = 0;
+	for(int p = first; p <= last && p >= 0 && p < MAX_SIDES; ++p)
+		if(auto pile = PileOf(*this, p, location))
+			n += pile->size();
+	return n;
+}
+int ClientField::SideExtraP(int side) const {
+	if(!mainGame->dInfo.isSix)
+		return (side >= 0 && side < MAX_SIDES) ? extra_p_count[side] : 0;
+	int n = 0;
+	for(int p = side * 3; p < side * 3 + 3 && p >= 0 && p < 6; ++p)
+		n += extra_p_count[p];
+	return n;
+}
+ClientCard* ClientField::SideTop(int side, int location) const {
+	int first = mainGame->dInfo.isSix ? side * 3 : side, last = mainGame->dInfo.isSix ? side * 3 + 2 : side;
+	ClientCard* top = nullptr;
+	for(int p = first; p <= last && p >= 0 && p < MAX_SIDES; ++p) {
+		auto pile = PileOf(*this, p, location);
+		if(!pile || pile->empty())
+			continue;
+		ClientCard* c = pile->back();
+		if(!top || ((location == LOCATION_GRAVE || location == LOCATION_REMOVED) && c->pileTime > top->pileTime))
+			top = c;
+	}
+	return top;
+}
+int ClientField::PileIndex(ClientCard* pcard) const {
+	int side = Side(pcard->controler), index = 0;
+	for(int p = side * 3; p < side * 3 + 3 && p >= 0 && p < 6; ++p) {
+		auto pile = PileOf(*this, p, pcard->location);
+		if(!pile)
+			continue;
+		for(auto c : *pile)
+			if(c != pcard && c->pileTime < pcard->pileTime)
+				++index;
+	}
+	return index;
+}
 void ClientField::GetChainLocation(int controler, int location, int sequence, irr::core::vector3df* t) {
 	t->X = 0;
 	t->Y = 0;
 	t->Z = 0;
 	int rule = (mainGame->dInfo.duel_rule >= 4) ? 1 : 0;
+	if(mainGame->dInfo.isSix) {
+		// three-a-side: on the player's team's side; a pile is the team's
+		int side = Side(controler);
+		switch(location & 0x7f) {
+		case LOCATION_DECK: case LOCATION_GRAVE: case LOCATION_REMOVED: case LOCATION_EXTRA: case LOCATION_HAND: {
+			const irr::video::S3DVertex* v = (location & LOCATION_DECK) ? matManager.vFieldDeck[side]
+				: (location & LOCATION_GRAVE) ? matManager.vFieldGrave[side][rule]
+				: (location & LOCATION_REMOVED) ? matManager.vFieldRemove[side][rule]
+				: (location & LOCATION_EXTRA) ? matManager.vFieldExtra[side] : nullptr;
+			if(!v) {	// the hand: at the edge of the field in line with the player's zones
+				int role = controler % 3;
+				const irr::video::S3DVertex* a = matManager.vFieldMzone[side][role == 0 ? 3 : role == 1 ? 2 : 0];
+				const irr::video::S3DVertex* b = matManager.vFieldMzone[side][role == 0 ? 4 : role == 1 ? 2 : 1];
+				t->X = (a[0].Pos.X + a[1].Pos.X + b[0].Pos.X + b[1].Pos.X) / 4;
+				t->Y = side == 0 ? 3.15f : -3.15f;
+				t->Z = 0.03f;
+				return;
+			}
+			t->X = (v[0].Pos.X + v[1].Pos.X) / 2;
+			t->Y = (v[0].Pos.Y + v[2].Pos.Y) / 2;
+			t->Z = SideCount(side, location & 0x7f) * 0.01f + 0.03f;
+			return;
+		}
+		}
+		controler = side;
+	}
 	switch((location & 0x7f)) {
 	case LOCATION_DECK: {
 		t->X = (matManager.vFieldDeck[controler][0].Pos.X + matManager.vFieldDeck[controler][1].Pos.X) / 2;
@@ -1181,13 +1327,34 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
 		}
 		return;
 	}
-	int controler = pcard->controler;
+	int controler = Side(pcard->controler);	// (three-a-side: the player's team's side)
 	int sequence = pcard->sequence;
 	int location = pcard->location;
+	if(mainGame->dInfo.isSix && (location & (LOCATION_GRAVE | LOCATION_REMOVED)))
+		sequence = PileIndex(pcard);	// three-a-side: the team's GY and banished cards make one pile each
 	int rule = (mainGame->dInfo.duel_rule >= 4) ? 1 : 0;
 	const float overlay_buttom = 0.0f;
 	const float material_height = 0.003f;
 	const float mzone_buttom = 0.020f;
+	if(mainGame->dInfo.isSix && (location == LOCATION_HAND || location == 0)) {
+		// three-a-side: hands aren't shown (the portraits show how many cards each player holds);
+		// a card goes to and from its player's hand at the edge of the field in line with their zones
+		int role = pcard->controler % 3, side = controler;
+		const irr::video::S3DVertex* a = matManager.vFieldMzone[side][role == 0 ? 3 : role == 1 ? 2 : 0];
+		const irr::video::S3DVertex* b = matManager.vFieldMzone[side][role == 0 ? 4 : role == 1 ? 2 : 1];
+		int count = (int)hand[pcard->controler].size();
+		t->X = (a[0].Pos.X + a[1].Pos.X + b[0].Pos.X + b[1].Pos.X) / 4 + (sequence - (count - 1) / 2.0f) * 0.12f;
+		t->Y = side == 0 ? 3.75f : -3.35f;	// lying face-down just beyond the field's edge, by the portrait
+		t->Z = 0.01f + 0.001f * sequence;
+		r->X = 0.0f;
+		r->Y = 3.1415926f;
+		r->Z = side == 0 ? 0.0f : 3.1415926f;
+		if(setTrans) {
+			pcard->mTransform.setTranslation(*t);
+			pcard->mTransform.setRotationRadians(*r);
+		}
+		return;
+	}
 	switch (location) {
 	case LOCATION_DECK: {
 		t->X = (matManager.vFieldDeck[controler][0].Pos.X + matManager.vFieldDeck[controler][1].Pos.X) / 2;
@@ -1386,7 +1553,7 @@ void ClientField::GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, ir
 		}
 		int oseq = pcard->overlayTarget->sequence;
 		int mseq = (sequence < MAX_LAYER_COUNT) ? sequence : (MAX_LAYER_COUNT - 1);
-		if (pcard->overlayTarget->controler == 0) {
+		if (Side(pcard->overlayTarget->controler) == 0) {
 			t->X = (matManager.vFieldMzone[0][oseq][0].Pos.X + matManager.vFieldMzone[0][oseq][1].Pos.X) / 2 - 0.12f + 0.06f * mseq;
 			t->Y = (matManager.vFieldMzone[0][oseq][0].Pos.Y + matManager.vFieldMzone[0][oseq][2].Pos.Y) / 2 + 0.05f;
 			t->Z = overlay_buttom + mseq * material_height;

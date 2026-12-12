@@ -53,7 +53,7 @@ public:
 	// bot_theater.cpp) with shared settings; when it's over (its tournament, for tournament modes)
 	// the next mode is picked, shown for a moment and started. roll_mode is the mode being played
 	// (1-ROLL_MODES, 0 = none yet); roll_fresh = its first room still has to start (with a new tournament).
-	static constexpr int ROLL_MODES = 9;
+	static constexpr int ROLL_MODES = 10;
 	bool let_it_roll = false;
 	int roll_mode = 0;
 	bool roll_fresh = true;
@@ -91,7 +91,8 @@ public:
 	int FfaFormat() const;	// the four-player format of the room being hosted (-1 random)
 	bool SpectatingBotRoom() const;	// (public: the duel code shows speech bubbles in bot rooms)
 	// The host window's Duel Mode list: Single, Match, Tag, then the four-player formats (random,
-	// free-for-all, 2v2, 1v1v2, 1v3: all MODE_FOUR), then Five-a-side. The room mode of an item
+	// free-for-all, 2v2, 1v1v2, 1v3, Speed Square: all MODE_FOUR), then Five-a-side, then 3 a side
+	// (MODE_THREE). The room mode of an item
 	// (and, for four players, its format: -1 random, 0-3 as ffa_format), and the item for a mode.
 	static int ModeOfListItem(int item, int* four_format = nullptr);
 	static int ListItemOfMode(int mode, int four_format);
@@ -117,6 +118,7 @@ public:
 	void OnDuelStart();
 	void LoadFourAvatars();		// four players: each seat's portrait, by name
 	void LoadFiveAvatars();		// five-a-side: each player's portrait, by name (by place)
+	void LoadSixAvatars();		// three-a-side: each player's portrait, by name (at their speaker place)
 	void OnFiveSwap(int side);	// five-a-side: the side's next member has taken over
 	void OnFiveChat(int seat, const wchar_t* text, bool skippable);	// five-a-side: a player's chat line
 	void SetTurnPlayer(int local_player);
@@ -124,6 +126,7 @@ public:
 	void DrawInfoBorder() const;
 	int TurnSide() const;	// side whose turn it is: 0 = bottom, 1 = top, -1 = none
 	int FiveTurnSide() const;	// five-a-side: the same, in replays too
+	bool SixTurnHighlight() const;	// three-a-side: the turn player's portrait and zones are marked (live and replays)
 	void DrawHolograms();
 	irr::video::ITexture* DuelBackground();	// background for the current duel (drawing code only)
 	bool HideFieldOverlay() const;			// a custom background is showing, so skip field2/field3.png
@@ -148,10 +151,11 @@ public:
 
 	// Tournaments
 	void OnDuelWin(int side);	// MSG_WIN: 0 = bottom player/team won, 1 = top, -1 = draw
-	void OnFourOut(int seat);	// four players: MSG_PLAYER_OUT (the seat knocked out)
-	void OnFourWin(int seat);	// four players: MSG_WIN (the winning seat, whose team won; 4+ = nobody)
+	void OnFourOut(int seat);	// four players: MSG_PLAYER_OUT (the seat knocked out; three-a-side too)
+	void OnFourWin(int seat);	// four players: MSG_WIN (the winning seat, whose team won; out of range = nobody)
 	// A free-for-all tournament room: the match's format (0 free-for-all, 1 2v2, 3 1v3) and its
 	// teams by player name, from the script (bot_theater_match.txt). False if there's none.
+	// A three-a-side room: format 5, two teams of three.
 	bool TournamentTeams(int& format, std::vector<std::vector<std::wstring>>& teams) const;
 	void OnRoomEnd();			// the room closed after its duel or match
 	void Tick();				// every frame, after the GUI is drawn (GUI lock held)
@@ -167,6 +171,7 @@ private:
 	bool room_is_tag = false;
 	bool room_is_four = false;	// a four-player free-for-all room
 	bool room_is_five = false;	// a five-a-side room (ten players)
+	bool room_is_three = false;	// a three-a-side room (six players)
 	std::wstring room_password;
 	int info_owner = -1;	// whose action the info window shows: 0 = bottom player, 1 = top
 	unsigned int pending_info_code = 0;	// card for the info window, shown by the next frame (GUI lock)

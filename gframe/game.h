@@ -125,13 +125,18 @@ struct DuelInfo {
 	bool isReplaySwapped{ false };
 	bool isFourPlayer{ false };	// Bot Theater: a four-player duel (sides 0-3 clockwise from the bottom)
 	bool speedSquare{ false };	// four players: on the 7x7 Speed Square field (SPEED_SQUARE.md)
-	int viewSeat{ 0 };			// four players: the seat shown at the bottom
-	int players() const { return isFourPlayer ? 4 : 2; }
-	wchar_t names4[4][20]{};	// four players: names by seat
-	bool playerOut[4]{};		// four players: knocked out, by side
-	int turn_player4{ 0 };		// four players: the seat whose turn it is
-	unsigned char team4[4]{ 0, 1, 2, 3 };	// four players: each seat's team (same number = teammates)
-	unsigned char colour4[4]{};	// four players: each seat's name-box colour (0 none, 1 red, 2 blue, 3 yellow)
+	int viewSeat{ 0 };			// four players: the seat shown at the bottom (three-a-side: its team at the bottom)
+	// Bot Theater, three-a-side (MODE_THREE, THREE_A_SIDE.md): six players on a two-player field,
+	// seats 0-2 one team's right, centre and left players, 3-5 the other's. Local players 0-2 are
+	// the team shown at the bottom (right, centre, left), 3-5 the team at the top.
+	bool isSix{ false };
+	int players() const { return isSix ? 6 : isFourPlayer ? 4 : 2; }
+	bool isMulti() const { return isFourPlayer || isSix; }	// players by seat (four players or three-a-side)
+	wchar_t names4[6][20]{};	// four players and three-a-side: names by seat
+	bool playerOut[6]{};		// four players and three-a-side: knocked out, by local player
+	int turn_player4{ 0 };		// four players and three-a-side: the seat whose turn it is
+	unsigned char team4[6]{ 0, 1, 2, 3, 4, 5 };	// four players: each seat's team (same number = teammates; three-a-side: seat / 3)
+	unsigned char colour4[6]{};	// four players: each seat's name-box colour (0 none, 1 red, 2 blue, 3 yellow)
 	bool hasTeams() const { return isFourPlayer && (team4[0] == team4[1] || team4[0] == team4[2] || team4[0] == team4[3]
 		|| team4[1] == team4[2] || team4[1] == team4[3] || team4[2] == team4[3]); }
 	bool isFive{ false };		// Bot Theater: five-a-side (two sides of five, one column each; isTag is false)
@@ -139,8 +144,9 @@ struct DuelInfo {
 	unsigned char seat5[10]{};	// five-a-side: each place's lobby seat (for chat), 0xff in replays
 	int member5[2]{};			// five-a-side: the member playing for each side (duel numbering)
 	int ownPlace5{ -1 };		// five-a-side: our own place, or -1 for a spectator
-	int lp[4]{};
+	int lp[6]{};
 	int start_lp{ 0 };
+	int start_lp6[6]{};			// three-a-side: each local player's starting LP (the centre players' are double)
 	int duel_rule{ 0 };
 	int turn{ 0 };
 	short curMsg{ 0 };
@@ -148,12 +154,12 @@ struct DuelInfo {
 	wchar_t clientname[20]{};
 	wchar_t hostname_tag[20]{};
 	wchar_t clientname_tag[20]{};
-	wchar_t strLP[4][16]{};
+	wchar_t strLP[6][16]{};
 	std::wstring vic_string;
 	unsigned char player_type{ 0 };
 	unsigned char time_player{ 0 };
 	unsigned short time_limit{ 0 };
-	unsigned short time_left[4]{};
+	unsigned short time_left[6]{};
 
 	void Clear();
 };
@@ -304,6 +310,11 @@ public:
 	irr::core::recti ResizeF(irr::s32 x, irr::s32 y, irr::s32 x2, irr::s32 y2);
 	irr::core::recti ResizeF(irr::s32 x, irr::s32 y, irr::s32 x2, irr::s32 y2, irr::s32 dx, irr::s32 dy, irr::s32 dx2, irr::s32 dy2);
 	void DrawFivePortraits();	// Bot Theater, five-a-side: the ten players in rows above and below the field
+	void DrawSixPortraits();	// Bot Theater, three-a-side: the six players in rows above and below the field
+	irr::core::recti FivePortraitRect(int local, int member);	// five-a-side: where a member's picture is
+	irr::core::recti SixPortraitRect(int local);	// three-a-side: where a player's picture is
+	irr::core::vector3df BoardPointUnder(int x, int y);	// the board spot (height 0) under a window point
+	void DrawSixTurnCounter();	// Bot Theater, three-a-side: the turn counter beside the field
 	void DrawFiveBars();		// Bot Theater, five-a-side: the upright LP bars, names and turn counter
 	void DrawFiveSpeakers();	// Bot Theater, five-a-side: who's talking, with their speech bubbles
 	// Bot Theater, five-a-side: no chat on the duel screen; a player's line comes up in a speech
@@ -323,6 +334,9 @@ public:
 	void NextFiveBubbles();
 	bool FiveBubblesShowing();
 	bool FiveBubbleUp(int side, long long now, int* alpha);	// a line is showing for the side, and how opaque
+	// The duel's side (team) shown at the bottom (local 0) or top (1): five-a-side and two players
+	// LocalPlayer; three-a-side the team of the seats shown there.
+	int FiveSideOfLocal(int local) const { return dInfo.isSix ? (local + dInfo.viewSeat / 3) % 2 : LocalPlayer(local); }
 	// Bot Theater, one-on-one, match and tag duels in a bot room: no chat; a player's line comes
 	// up in a speech bubble hanging under the portraits on their side of the screen (column 0
 	// left, 1 right), one bubble per side at a time (the next line on that side waits until the

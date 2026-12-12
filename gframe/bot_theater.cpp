@@ -203,7 +203,8 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "script_args = %s\n\n", ToUTF8(script_args).c_str());
 	std::fprintf(fp, "# Room settings. These are saved automatically whenever you host,\n");
 	std::fprintf(fp, "# so the easiest way to change them is in the game's host window.\n");
-	std::fprintf(fp, "# mode: 0 = single duel, 1 = match, 2 = tag duel, 3 = free-for-all (4 players), 4 = five-a-side (10 players)\n");
+	std::fprintf(fp, "# mode: 0 = single duel, 1 = match, 2 = tag duel, 3 = free-for-all (4 players), 4 = five-a-side (10 players),\n");
+	std::fprintf(fp, "#       5 = 3 a side (6 players)\n");
 	std::fprintf(fp, "# allowed_cards: 0 = OCG, 1 = TCG, 2 = TCG/OCG, 3 = Custom, 4 = No Exclusive, 5 = All Cards\n");
 	std::fprintf(fp, "# duel_rule: 1-3 = Master Rules 1-3, 4 = New Master Rules, 5 = Master Rules 2020\n");
 	std::fprintf(fp, "# time_limit: seconds per player, 0 = no limit\n");
@@ -275,9 +276,10 @@ void BotTheater::ApplyToHostWindow() {
 		// right of Time Limit
 		chkLetItRoll = mainGame->env->addCheckBox(false, irr::core::rect<irr::s32>(232, 117, 372, 137),
 			mainGame->wCreateHost, -1, L"Let it roll");
-		chkLetItRoll->setToolTipText(L"Let it roll: each room plays a random one of eight modes (single, match and tag "
-			L"tournaments, 4-player free-for-all, 2v2 and 1v3 tournaments, a 1v1v2 duel, a five-a-side duel) with its own "
-			L"settings, and when it's over the next one starts by itself. Ticking it puts away the current tournament.");
+		chkLetItRoll->setToolTipText(L"Let it roll: each room plays a random one of ten modes (single, match and tag "
+			L"tournaments, 4-player free-for-all, 2v2 and 1v3 tournaments, a 1v1v2 duel, a five-a-side duel, a Speed Square "
+			L"tournament, a 3 a side tournament) with its own settings, and when it's over the next one starts by itself. "
+			L"Ticking it puts away the current tournament.");
 	}
 	chkLetItRoll->setChecked(let_it_roll);
 	roll_checkbox_was = let_it_roll;
@@ -368,7 +370,7 @@ void BotTheater::ReadFromHostWindow() {
 
 constexpr int BotTheater::ROLL_MODES;	// (std::min and std::max take it by reference)
 
-// Let it roll's nine modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
+// Let it roll's ten modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
 // Master Rules 2020, decks not checked but shuffled, 1 card a draw, tag duels with split zones
 // and clockwise turns, room name "Game", no password.
 struct RollMode {
@@ -388,6 +390,7 @@ static const RollMode roll_modes[BotTheater::ROLL_MODES] = {
 	{ L"4-player 1v3 round robin", L"3 solo decks against 3 teams of three (12 decks)", MODE_FOUR, 3, 6000, 0, 3, 1 },
 	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0 },
 	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0 },
+	{ L"3 a side tournament", L"8 teams of three (24 decks), single elimination; centre players start with double LP", MODE_THREE, -1, 3000, 0, 8, 0 },
 };
 
 int BotTheater::FfaFormat() const {
@@ -458,6 +461,8 @@ int BotTheater::ModeOfListItem(int item, int* four_format) {
 	}
 	if(item == 9)
 		return MODE_FIVE;
+	if(item == 10)
+		return MODE_THREE;
 	return item;
 }
 
@@ -466,6 +471,8 @@ int BotTheater::ListItemOfMode(int mode, int four_format) {
 		return four_format == 4 ? 8 : 4 + std::max(-1, std::min(3, four_format));
 	if(mode == MODE_FIVE)
 		return 9;
+	if(mode == MODE_THREE)
+		return 10;
 	return mode;
 }
 
@@ -497,6 +504,7 @@ void BotTheater::OnHostConfirm() {
 		room_is_tag = (r.mode == MODE_TAG);
 		room_is_four = (r.mode == MODE_FOUR);
 		room_is_five = (r.mode == MODE_FIVE);
+		room_is_three = (r.mode == MODE_THREE);
 		room_password.clear();
 		room_is_tournament = r.entrants > 0;
 		if(roll_fresh)
@@ -512,6 +520,7 @@ void BotTheater::OnHostConfirm() {
 	room_is_tag = (mode == MODE_TAG);
 	room_is_four = (mode == MODE_FOUR);
 	room_is_five = (mode == MODE_FIVE);
+	room_is_three = (mode == MODE_THREE);
 	room_password = password;
 	// no five-a-side tournaments (yet); in four-player rooms, free-for-all, 2v2, 1v3 and Speed Square ones
 	room_is_tournament = tournament && !room_is_five
@@ -540,7 +549,7 @@ void BotTheater::OnTypeChange(unsigned char selftype) {
 	bool launched = LaunchBots(error);
 	mainGame->gMutex.unlock();
 	if(launched) {
-		SystemMessage(room_is_five ? L"Bot Theater: sending in ten bots..."
+		SystemMessage(room_is_five ? L"Bot Theater: sending in ten bots..." : room_is_three ? L"Bot Theater: sending in six bots..."
 			: (room_is_tag || room_is_four) ? L"Bot Theater: sending in four bots..." : L"Bot Theater: sending in two bots...");
 	} else {
 		std::wstring msg = L"Bot Theater: couldn't start the bot script (" + error + L"). Check python and script in bot_theater.conf.";
@@ -617,6 +626,15 @@ void BotTheater::OnCardAction(unsigned int code, int local_player) {
 
 void BotTheater::SetTurnPlayer(int local_player) {
 	const auto& d = mainGame->dInfo;
+	if(d.isSix) {	// three-a-side: the seat, kept in dInfo
+		turn_player = (d.turn_player4 >= 0 && d.turn_player4 < 6) ? d.turn_player4 : 0;
+		const wchar_t* name = d.names4[turn_player];
+		if(name[0])
+			myswprintf(turn_text, L"%ls's Turn", name);
+		else
+			turn_text[0] = 0;
+		return;
+	}
 	if(d.isFourPlayer) {	// four players: the engine's own player number, kept in dInfo
 		turn_player = d.turn_player4 & 3;
 		const wchar_t* name = d.names4[turn_player];
@@ -657,8 +675,8 @@ void BotTheater::SetTurnPlayer(int local_player) {
 }
 
 int BotTheater::CurrentTurnSide() const {
-	if(!active || turn_player < 0 || !mainGame->dInfo.isStarted)
-		return -1;
+	if(!active || turn_player < 0 || !mainGame->dInfo.isStarted || mainGame->dInfo.isSix)
+		return -1;	// (three-a-side marks the turn player's portrait and zones instead)
 	return mainGame->LocalPlayer(turn_player);	// follows the spectator swap button
 }
 
@@ -666,6 +684,10 @@ int BotTheater::TurnSide() const {
 	return turn_highlight ? CurrentTurnSide() : -1;
 }
 
+bool BotTheater::SixTurnHighlight() const {
+	const auto& d = mainGame->dInfo;
+	return turn_highlight && d.isSix && d.isStarted && (active || (enabled && d.isReplay));
+}
 // Five-a-side: as TurnSide, in replays too (Bot Theater on).
 int BotTheater::FiveTurnSide() const {
 	const auto& d = mainGame->dInfo;
@@ -765,7 +787,7 @@ void BotTheater::DrawTurnHighlight(int left, int top, int right, int bottom) con
 
 const wchar_t* BotTheater::TurnText() const {
 	// (four-player replays too: "Next Players Turn" says nothing with four players)
-	if((!active && !mainGame->dInfo.isFourPlayer) || !turn_text[0] || mainGame->gameConf.hide_player_name)
+	if((!active && !mainGame->dInfo.isMulti()) || !turn_text[0] || mainGame->gameConf.hide_player_name)
 		return nullptr;
 	return turn_text;
 }
@@ -828,8 +850,8 @@ void BotTheater::OnDuelStart() {
 		return;
 	if(random_backgrounds)
 		PickBackground();
-	if(mainGame->dInfo.isFourPlayer || mainGame->dInfo.isFive)
-		return;	// four players, five-a-side: the portraits are loaded once the seating is known (LoadFourAvatars, LoadFiveAvatars)
+	if(mainGame->dInfo.isFourPlayer || mainGame->dInfo.isFive || mainGame->dInfo.isSix)
+		return;	// four players, five-a-side, three-a-side: the portraits are loaded once the seating is known (LoadFourAvatars, LoadFiveAvatars, LoadSixAvatars)
 	int seats = mainGame->dInfo.isTag ? 4 : 2;
 	for(int i = 0; i < seats; ++i) {
 		std::wstring path = FindAvatar(mainGame->stHostPrepDuelist[i]->getToolTipText().c_str());
@@ -854,6 +876,12 @@ void BotTheater::LoadFiveAvatars() {
 		imageManager.tAvatar[place] = nullptr;	// no picture left over from the last duel if this one has none
 		imageManager.LoadLocalAvatar(place, path.empty() ? L"textures/avatar.png" : path.c_str());
 	}
+}
+
+// Three-a-side (rooms and replays): each player's portrait, by name, in imageManager.tAvatar at
+// their speaker place (team * 5 + role, as dInfo.names5). GUI lock held.
+void BotTheater::LoadSixAvatars() {
+	LoadFiveAvatars();
 }
 
 // Five-a-side: a side's next member has taken over (MSG_TAG_SWAP). GUI lock held.
@@ -935,12 +963,12 @@ void BotTheater::ScanForNewHolograms() {
 			bool backrow = (row == 1);
 			if(backrow && !hologram_backrow)
 				continue;
-			auto& zones = backrow ? mainGame->dField.szone[side] : mainGame->dField.mzone[side];
-			int count = std::min((int)zones.size(), backrow ? 8 : 7);
+			int count = backrow ? 8 : 7;
 			for(int s = 0; s < count; ++s) {
 				if(backrow && s == 5)
 					continue;	// Field Zone: the field spell already shows as the background
-				ClientCard* c = zones[s];
+				// (three-a-side: whichever teammate's card is in the zone)
+				ClientCard* c = backrow ? mainGame->dField.SideS(side, s) : mainGame->dField.SideM(side, s);
 				if(c && c->code && (c->position & FACE_UP) && !has_hologram(c) && holograms.size() < 32)
 					holograms.push_back(Hologram{ c->code, side, s, backrow, 0, c, -1 });
 			}
@@ -1007,11 +1035,9 @@ void BotTheater::DrawHolograms() {
 
 		// Follow the card: start the fade-out once it leaves its zone or turns face-down.
 		if(h.leave_frame < 0) {
-			auto& zones = h.backrow ? field.szone[h.side] : field.mzone[h.side];
-			auto& other_side = h.backrow ? field.szone[1 - h.side] : field.mzone[1 - h.side];
-			ClientCard* here = (h.sequence < (int)zones.size()) ? zones[h.sequence] : nullptr;
+			ClientCard* here = h.backrow ? field.SideS(h.side, h.sequence) : field.SideM(h.side, h.sequence);
 			if(here != h.card) {
-				ClientCard* there = (h.sequence < (int)other_side.size()) ? other_side[h.sequence] : nullptr;
+				ClientCard* there = h.backrow ? field.SideS(1 - h.side, h.sequence) : field.SideM(1 - h.side, h.sequence);
 				if(there == h.card)
 					h.side = 1 - h.side;	// the spectator swapped sides
 				else
@@ -1533,6 +1559,8 @@ bool BotTheater::LaunchBots(std::wstring& error) {
 		args += L" --four";	// four bots for a free-for-all
 	if(room_is_five)
 		args += L" --five";	// ten bots for five-a-side
+	if(room_is_three)
+		args += L" --three";	// six bots for three-a-side (tournaments: fixed teams of three)
 	if(!room_password.empty())
 		args += L" --password \"" + room_password + L"\"";
 	int entrants = tournament_entrants, format = tournament_format, four = ffa_format;
@@ -1724,7 +1752,7 @@ static void WriteResultLine(const std::wstring& line) {
 }
 
 void BotTheater::OnFourOut(int seat) {
-	if(!room_is_tournament || !SpectatingBotRoom() || seat < 0 || seat >= 4)
+	if(!room_is_tournament || !SpectatingBotRoom() || seat < 0 || seat >= mainGame->dInfo.players())
 		return;
 	const auto& d = mainGame->dInfo;
 	WriteResultLine(L"OUT\t" + std::wstring(d.names4[seat]) + L"\t" + std::to_wstring(d.turn));
@@ -1734,12 +1762,12 @@ void BotTheater::OnFourWin(int seat) {
 	if(!room_is_tournament || !SpectatingBotRoom())
 		return;
 	const auto& d = mainGame->dInfo;
-	if(seat < 0 || seat >= 4) {
+	if(seat < 0 || seat >= d.players()) {
 		WriteResultLine(L"DRAW");
 		return;
 	}
 	std::wstring line = L"WIN4";
-	for(int s = 0; s < 4; ++s)
+	for(int s = 0; s < d.players(); ++s)
 		if(s == seat || d.team4[s] == d.team4[seat])
 			line += L"\t" + std::wstring(d.names4[s]);
 	WriteResultLine(line);
@@ -1748,7 +1776,7 @@ void BotTheater::OnFourWin(int seat) {
 static const char* MATCH_FILE = "bot_theater_match.txt";	// a free-for-all tournament match's teams, from the script
 
 bool BotTheater::TournamentTeams(int& format, std::vector<std::vector<std::wstring>>& teams) const {
-	if(!room_is_tournament || !room_is_four)
+	if(!room_is_tournament || !(room_is_four || room_is_three))
 		return false;
 	FILE* fp = std::fopen(MATCH_FILE, "r");
 	if(!fp)
@@ -1781,6 +1809,8 @@ bool BotTheater::TournamentTeams(int& format, std::vector<std::vector<std::wstri
 		}
 	}
 	std::fclose(fp);
+	if(room_is_three)
+		return format == 5;	// three-a-side: two teams of three
 	return format == 0 || format == 1 || format == 3;
 }
 

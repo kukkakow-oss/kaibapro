@@ -319,7 +319,8 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				const ReplayHeader& rh = replay.pheader;
 				if(rh.flag & REPLAY_SINGLE_MODE)
 					break;
-				int player_count = (rh.flag & REPLAY_FIVE) ? 10	// Bot Theater: five-a-side and four-player replays
+				int player_count = (rh.flag & REPLAY_FIVE) ? 10	// Bot Theater: five-a-side, three-a-side and four-player replays
+					: (rh.flag & REPLAY_SIX) ? 6
 					: (rh.flag & (REPLAY_TAG | REPLAY_FOUR_PLAYER)) ? 4 : 2;
 				//player name
 				for(int i = 0; i < player_count; ++i)
@@ -327,6 +328,15 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				//skip pre infos
 				for(int i = 0; i < 4; ++i)
 					replay.ReadInt32();
+				if(rh.flag & REPLAY_SIX) {	// each seat's starting LP
+					for(int i = 0; i < 6; ++i)
+						replay.ReadInt32();
+				} else if(rh.flag & REPLAY_TEAMS) {	// each seat's team and colour, then its LP
+					unsigned char skip[8];
+					replay.ReadData(skip, 8);
+					for(int i = 0; i < 4; ++i)
+						replay.ReadInt32();
+				}
 				//deck
 				std::vector<int> deckbuf;
 				for(int i = 0; i < player_count; ++i) {
@@ -569,6 +579,18 @@ bool MenuHandler::OnEvent(const irr::SEvent& event) {
 				std::wcsftime(infobuf, sizeof infobuf / sizeof infobuf[0], L"%Y/%m/%d %H:%M:%S\n", std::localtime(&curtime));
 				repinfo.append(infobuf);
 				wchar_t namebuf[10][20]{};
+				if(ReplayMode::cur_replay.pheader.flag & REPLAY_SIX) {	// Bot Theater: three-a-side
+					std::wstring teams;
+					for(int i = 0; i < 6; ++i) {
+						ReplayMode::cur_replay.ReadName(namebuf[i]);
+						teams += namebuf[i];
+						teams += (i == 2) ? L"\n===VS===\n" : (i == 5) ? L"\n" : L", ";
+					}
+					repinfo.append(teams);
+					mainGame->ebRepStartTurn->setText(L"1");
+					mainGame->SetStaticText(mainGame->stReplayInfo, 180, mainGame->guiFont, repinfo.c_str());
+					break;
+				}
 				if(ReplayMode::cur_replay.pheader.flag & REPLAY_FIVE) {	// Bot Theater: five-a-side
 					std::wstring teams;
 					for(int i = 0; i < 10; ++i) {

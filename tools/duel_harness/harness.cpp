@@ -1711,7 +1711,7 @@ static int run_netbot(const std::string& host, int port, const std::string& name
 		switch (proto) {
 		case STOC_JOIN_GAME: {
 			int mode = dl > 5 ? d[5] : 0;	// HostInfo: lflist (4), rule, mode, ...
-			ai.set_players(mode == 3 ? 4 : 2);
+			ai.set_players(mode == 3 ? 4 : mode == 5 ? 6 : 2);	// free-for-all 4, three-a-side 6
 			send_deck();
 			send_pkt(CTOS_HS_READY, nullptr, 0);
 			break;

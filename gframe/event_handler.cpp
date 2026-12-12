@@ -1,4 +1,5 @@
 #include "event_handler.h"
+#include <algorithm>
 #include "client_field.h"
 #include "math.h"
 #include "network.h"
@@ -1096,10 +1097,45 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 			if(panel && panel->isVisible())
 				break;
 			GetHoverField(x, y);
-			if(hovered_location & 0xe)
+			if(mainGame->dInfo.isSix)	// three-a-side: a zone is the team's; a pile is all three players'
+				clicked_card = (hovered_location == LOCATION_MZONE) ? SideM(hovered_controler, hovered_sequence)
+					: (hovered_location == LOCATION_SZONE) ? SideS(hovered_controler, hovered_sequence) : nullptr;
+			else if(hovered_location & 0xe)
 				clicked_card = GetCard(hovered_controler, hovered_location, hovered_sequence);
 			else clicked_card = 0;
 			wchar_t formatBuffer[2048];
+			if(mainGame->dInfo.isSix) {
+				// three-a-side (spectating or a replay): show what's in a Monster Zone's Xyz pile, or a
+				// team's pile (GY and banished: the last to arrive first; banished face-down cards
+				// and other players' Extra Decks only to replays)
+				if(mainGame->wCardSelect->isVisible())
+					break;
+				selectable_cards.clear();
+				int title = 0;
+				if(hovered_location == LOCATION_MZONE && clicked_card && clicked_card->overlayed.size()) {
+					selectable_cards.assign(clicked_card->overlayed.begin(), clicked_card->overlayed.end());
+					title = 1007;
+				} else if(hovered_location & (LOCATION_GRAVE | LOCATION_REMOVED | LOCATION_EXTRA | LOCATION_DECK)) {
+					for(int p = hovered_controler * 3; p < hovered_controler * 3 + 3 && p < 6; ++p) {
+						auto& pile = (hovered_location == LOCATION_GRAVE) ? grave[p] : (hovered_location == LOCATION_REMOVED) ? remove[p]
+							: (hovered_location == LOCATION_EXTRA) ? extra[p] : deck[p];
+						if(hovered_location == LOCATION_DECK && !mainGame->dInfo.isReplay)
+							continue;
+						selectable_cards.insert(selectable_cards.end(), pile.rbegin(), pile.rend());
+					}
+					if(hovered_location & (LOCATION_GRAVE | LOCATION_REMOVED))
+						std::stable_sort(selectable_cards.begin(), selectable_cards.end(),
+							[](ClientCard* a, ClientCard* b) { return a->pileTime > b->pileTime; });
+					title = (hovered_location == LOCATION_GRAVE) ? 1004 : (hovered_location == LOCATION_REMOVED) ? 1005
+						: (hovered_location == LOCATION_EXTRA) ? 1006 : 1000;
+				}
+				if(selectable_cards.size()) {
+					myswprintf(formatBuffer, L"%ls(%d)", dataManager.GetSysString(title), (int)selectable_cards.size());
+					mainGame->wCardSelect->setText(formatBuffer);
+					ShowSelectCard(true);
+				}
+				break;
+			}
 			if(mainGame->dInfo.isReplay) {
 				if(mainGame->wCardSelect->isVisible())
 					break;
@@ -1521,7 +1557,18 @@ bool ClientField::OnEvent(const irr::SEvent& event) {
 			int mplayer = -1;
 			if(!panel || !panel->isVisible() || !panel->getRelativePosition().isPointInside(mousepos)) {
 				GetHoverField(x, y);
-				if(hovered_location & 0xe)
+				if(mainGame->dInfo.isSix) {
+					// three-a-side: whichever teammate's card is in the zone; the top of a team's pile
+					if(hovered_location == LOCATION_MZONE)
+						mcard = SideM(hovered_controler, hovered_sequence);
+					else if(hovered_location == LOCATION_SZONE)
+						mcard = SideS(hovered_controler, hovered_sequence);
+					else if(hovered_location & (LOCATION_GRAVE | LOCATION_REMOVED | LOCATION_EXTRA | LOCATION_DECK)) {
+						mcard = SideTop(hovered_controler, hovered_location);
+						if(mcard && (hovered_location & (LOCATION_REMOVED | LOCATION_EXTRA)) && (mcard->position & POS_FACEDOWN))
+							mcard = 0;
+					}
+				} else if(hovered_location & 0xe)
 					mcard = GetCard(hovered_controler, hovered_location, hovered_sequence);
 				else if(hovered_location == LOCATION_GRAVE) {
 					if(grave[hovered_controler].size())
@@ -2091,7 +2138,7 @@ void ClientField::GetHoverField(int x, int y) {
 		GetHoverField4(x, y);
 		return;
 	}
-	if(mainGame->dInfo.isFive) {	// Bot Theater: five-a-side draws the field smaller (Game::SetFieldView)
+	if(mainGame->dInfo.isFive || mainGame->dInfo.isSix) {	// Bot Theater: five-a-side (and three-a-side) draws the field smaller (Game::SetFieldView)
 		x = (int)std::lround(mainGame->UnFieldX((float)x));
 		y = (int)std::lround(mainGame->UnFieldY((float)y));
 	}
@@ -2101,7 +2148,7 @@ void ClientField::GetHoverField(int x, int y) {
 	int hx = x, hy = y;	// Bot Theater: the top hand may be raised; map back to its usual spot
 	botTheater.MapTopHandPoint(hx, hy);
 	int rule = (mainGame->dInfo.duel_rule >= 4) ? 1 : 0;
-	if(sfRect.isPointInside(pos)) {
+	if(sfRect.isPointInside(pos) && !mainGame->dInfo.isSix) {	// (three-a-side: no hands on the field)
 		int hc = hand[0].size();
 		int cardSize = 66;
 		int cardSpace = 10;
@@ -2128,7 +2175,7 @@ void ClientField::GetHoverField(int x, int y) {
 			else
 				hovered_sequence = (x - sfRect.UpperLeftCorner.X) * (hc - 1) / ((cardSize + cardSpace) * 5);
 		}
-	} else if(ofRect.isPointInside(irr::core::vector2di(hx, hy))) {
+	} else if(ofRect.isPointInside(irr::core::vector2di(hx, hy)) && !mainGame->dInfo.isSix) {
 		int hc = hand[1].size();
 		int cardSize = 39;
 		int cardSpace = 7;

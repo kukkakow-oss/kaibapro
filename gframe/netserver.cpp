@@ -265,10 +265,10 @@ void NetServer::HandleCTOSPacket(DuelPlayer* dp, unsigned char* data, int len) {
 		auto pkt = &packet;
 		if(pkt->info.rule > CURRENT_RULE)
 			pkt->info.rule = CURRENT_RULE;
-		if(pkt->info.mode > MODE_FIVE)
+		if(pkt->info.mode > MODE_THREE)
 			pkt->info.mode = MODE_SINGLE;
-		if(pkt->info.mode == MODE_FOUR || pkt->info.mode == MODE_FIVE)
-			pkt->info.time_limit = 0;	// free-for-all and five-a-side rooms have no time limit
+		if(pkt->info.mode == MODE_FOUR || pkt->info.mode == MODE_FIVE || pkt->info.mode == MODE_THREE)
+			pkt->info.time_limit = 0;	// free-for-all, five-a-side and three-a-side rooms have no time limit
 		bool found = false;
 		for (const auto& lflist : deckManager._lfList) {
 			if(pkt->info.lflist == lflist.hash) {
@@ -296,6 +296,10 @@ void NetServer::HandleCTOSPacket(DuelPlayer* dp, unsigned char* data, int len) {
 		}
 		else if (pkt->info.mode == MODE_FOUR) {
 			duel_mode = new FourDuel();
+			duel_mode->etimer = event_new(net_evbase, 0, EV_TIMEOUT | EV_PERSIST, FourDuel::FourTimer, duel_mode);
+		}
+		else if (pkt->info.mode == MODE_THREE) {
+			duel_mode = new FourDuel(6);	// three-a-side: the free-for-all host with six seats
 			duel_mode->etimer = event_new(net_evbase, 0, EV_TIMEOUT | EV_PERSIST, FourDuel::FourTimer, duel_mode);
 		}
 		else if (pkt->info.mode == MODE_FIVE) {

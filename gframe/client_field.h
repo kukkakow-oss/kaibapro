@@ -25,13 +25,16 @@ struct ChainInfo {
 
 class ClientField: public irr::IEventReceiver {
 public:
-	std::vector<ClientCard*> deck[4];	// players by side: 0 near, 1 far (four players: 1 left, 2 far, 3 right)
-	std::vector<ClientCard*> hand[4];
-	std::vector<ClientCard*> mzone[4];
-	std::vector<ClientCard*> szone[4];
-	std::vector<ClientCard*> grave[4];
-	std::vector<ClientCard*> remove[4];
-	std::vector<ClientCard*> extra[4];
+	// players by side: 0 near, 1 far (four players: 1 left, 2 far, 3 right; three-a-side: local
+	// players 0-5, 0-2 the near team's right, centre and left players, 3-5 the far team's)
+	static constexpr int MAX_SIDES = 6;
+	std::vector<ClientCard*> deck[MAX_SIDES];
+	std::vector<ClientCard*> hand[MAX_SIDES];
+	std::vector<ClientCard*> mzone[MAX_SIDES];
+	std::vector<ClientCard*> szone[MAX_SIDES];
+	std::vector<ClientCard*> grave[MAX_SIDES];
+	std::vector<ClientCard*> remove[MAX_SIDES];
+	std::vector<ClientCard*> extra[MAX_SIDES];
 	std::set<ClientCard*> overlay_cards;
 
 	std::vector<ClientCard*> summonable_cards;
@@ -46,7 +49,7 @@ public:
 	std::vector<int> select_options;
 	std::vector<int> select_options_index;
 	std::vector<ChainInfo> chains;
-	int extra_p_count[4]{};
+	int extra_p_count[MAX_SIDES]{};
 
 	size_t selected_option{ 0 };
 	ClientCard* attacker{ nullptr };
@@ -75,12 +78,12 @@ public:
 	std::vector<unsigned int> declare_opcodes;
 	std::vector<ClientCard*> display_cards;
 	std::vector<int> sort_list;
-	std::map<int, int> player_desc_hints[4];
-	bool grave_act[4]{ false };
-	bool remove_act[4]{ false };
-	bool deck_act[4]{ false };
-	bool extra_act[4]{ false };
-	bool pzone_act[4]{ false };
+	std::map<int, int> player_desc_hints[MAX_SIDES];
+	bool grave_act[MAX_SIDES]{ false };
+	bool remove_act[MAX_SIDES]{ false };
+	bool deck_act[MAX_SIDES]{ false };
+	bool extra_act[MAX_SIDES]{ false };
+	bool pzone_act[MAX_SIDES]{ false };
 	bool conti_act{ false };
 	bool chain_forced{ false };
 	ChainInfo current_chain;
@@ -111,8 +114,22 @@ public:
 	void ShowSelectOption(int select_hint = 0);
 	void ReplaySwap();
 	void RotateFour();	// four players: show the next seat at the bottom
+	void SwapSix();		// three-a-side: show the other team at the bottom
 	void RefreshAllCards();
 
+	// Bot Theater, three-a-side: the two sides of the field as the display shows them, each team's
+	// three players together (other duels: the sides themselves). Side() of a local player; a
+	// side's card in a Monster or Spell & Trap Zone (whichever teammate's it is); the number of
+	// cards in a side's piles (summed over its players); the top card of a side's pile (the last
+	// to arrive, for a GY or banished pile).
+	static int Side(int local);
+	ClientCard* SideM(int side, int sequence) const;
+	ClientCard* SideS(int side, int sequence) const;
+	size_t SideCount(int side, int location) const;
+	int SideExtraP(int side) const;
+	ClientCard* SideTop(int side, int location) const;
+	unsigned int pile_clock{ 0 };	// three-a-side: counts arrivals in GY and banished piles (ClientCard::pileTime)
+	int PileIndex(ClientCard* pcard) const;	// three-a-side: a card's height in its team's pile
 	void GetChainLocation(int controler, int location, int sequence, irr::core::vector3df* t);
 	void GetCardLocation(ClientCard* pcard, irr::core::vector3df* t, irr::core::vector3df* r, bool setTrans = false);
 	// Bot Theater, four players: the field seen from straight above, one grid for all four sides.

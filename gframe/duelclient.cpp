@@ -19,6 +19,8 @@ static const wchar_t* ModeName(int mode) {
 		return (botTheater.active && botTheater.FfaFormat() == 4) ? L"Speed Square (4 players)" : L"Free-for-all (4 players)";
 	if(mode == MODE_FIVE)
 		return L"Five-a-side (10 players)";
+	if(mode == MODE_THREE)
+		return L"3 a side (6 players)";
 	if(mode < 0 || mode > MODE_TAG)
 		return L"???";
 	return dataManager.GetSysString(1244 + mode);
@@ -38,14 +40,21 @@ bool DuelClient::five_ready[10] = {};
 static int FiveSeat(int pos) {
 	return pos < 7 ? pos : (pos > 7 && pos <= 10) ? pos - 1 : -1;
 }
-// The lobby window has four rows: in a five-a-side room they show seats 0-2, 3-4, 5-7 and 8-9.
+// Three-a-side rooms have six seats, lobby positions 0-5, shown in the same grouped rows.
+static bool GroupLobby() { return mainGame->dInfo.isFive || mainGame->dInfo.isSix; }
+static int LobbySeat(int pos) { return mainGame->dInfo.isSix ? (pos >= 0 && pos < 6 ? pos : -1) : FiveSeat(pos); }
+static int LobbySeats() { return mainGame->dInfo.isSix ? 6 : 10; }
+// The lobby window has four rows: in a five-a-side room they show seats 0-2, 3-4, 5-7 and 8-9;
+// in a three-a-side room seats 0-1, 2, 3-4 and 5.
 static const int five_rows[5] = { 0, 3, 5, 8, 10 };
+static const int six_rows[5] = { 0, 2, 3, 5, 6 };
 void DuelClient::RefreshFiveLobby() {
+	const int* rows = mainGame->dInfo.isSix ? six_rows : five_rows;
 	for(int row = 0; row < 4; ++row) {
 		std::wstring text;
 		bool all_ready = true;
 		bool any = false;
-		for(int seat = five_rows[row]; seat < five_rows[row + 1]; ++seat) {
+		for(int seat = rows[row]; seat < rows[row + 1]; ++seat) {
 			if(!five_names[seat][0]) {
 				all_ready = false;
 				continue;
@@ -63,7 +72,7 @@ void DuelClient::RefreshFiveLobby() {
 	}
 }
 bool DuelClient::FiveAllReady() {
-	for(int seat = 0; seat < 10; ++seat)
+	for(int seat = 0; seat < LobbySeats(); ++seat)
 		if(!five_names[seat][0] || !five_ready[seat])
 			return false;
 	return true;
@@ -540,11 +549,12 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		mainGame->gMutex.lock();
 		mainGame->dInfo.isFourPlayer = (pkt->info.mode == MODE_FOUR);	// Bot Theater: four-player free-for-all
 		mainGame->dInfo.isFive = (pkt->info.mode == MODE_FIVE);	// Bot Theater: five-a-side
+		mainGame->dInfo.isSix = (pkt->info.mode == MODE_THREE);	// Bot Theater: three-a-side
 		for(int i = 0; i < 10; ++i) {
 			five_names[i][0] = 0;
 			five_ready[i] = false;
 		}
-		if(pkt->info.mode == MODE_TAG || pkt->info.mode == MODE_FOUR || pkt->info.mode == MODE_FIVE) {
+		if(pkt->info.mode == MODE_TAG || pkt->info.mode == MODE_FOUR || pkt->info.mode == MODE_FIVE || pkt->info.mode == MODE_THREE) {
 			mainGame->dInfo.isTag = (pkt->info.mode == MODE_TAG);
 			mainGame->chkHostPrepReady[2]->setVisible(true);
 			mainGame->chkHostPrepReady[3]->setVisible(true);
@@ -595,9 +605,9 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		STOC_TypeChange packet;
 		std::memcpy(&packet, pdata, sizeof packet);
 		const auto* pkt = &packet;
-		if(mainGame->dInfo.isFive) {
-			// Five-a-side: ten seats (positions 0-6 and 8-10) shown in four rows; no kicking
-			// from the window, as a row holds more than one player.
+		if(GroupLobby()) {
+			// Five-a-side: ten seats (positions 0-6 and 8-10) shown in four rows (three-a-side: six,
+			// positions 0-5); no kicking from the window, as a row holds more than one player.
 			selftype = pkt->type & 0xf;
 			is_host = ((pkt->type >> 4) & 0xf) != 0;
 			mainGame->btnHostPrepStart->setVisible(is_host);
@@ -605,7 +615,7 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 				mainGame->btnHostPrepKick[i]->setVisible(false);
 				mainGame->chkHostPrepReady[i]->setEnabled(false);
 			}
-			bool seated = FiveSeat(selftype) >= 0;
+			bool seated = LobbySeat(selftype) >= 0;
 			mainGame->btnHostPrepDuelist->setEnabled(!seated);
 			mainGame->btnHostPrepOB->setEnabled(seated);
 			mainGame->btnHostPrepReady->setVisible(seated);
@@ -718,7 +728,7 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		mainGame->btnEP->setVisible(false);
 		mainGame->btnShuffle->setVisible(false);
 		mainGame->ResizeChatInputWindow();
-		if(mainGame->dInfo.isFourPlayer || mainGame->dInfo.isFive || botTheater.SpectatingBotRoom())	// Bot Theater: speech bubbles, no chat
+		if(mainGame->dInfo.isFourPlayer || mainGame->dInfo.isFive || mainGame->dInfo.isSix || botTheater.SpectatingBotRoom())	// Bot Theater: speech bubbles, no chat
 			mainGame->wChat->setVisible(false);
 		else if(!mainGame->chkIgnore1->isChecked())
 			mainGame->wChat->setVisible(true);
@@ -736,6 +746,17 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 				mainGame->btnLeaveGame->setVisible(true);
 				mainGame->btnSpectatorSwap->setVisible(true);
 			}
+		} else if(mainGame->dInfo.isSix) {
+			// Three-a-side: the seats are drawn when the duel starts; MSG_START says who sits where.
+			if(selftype > 5) {
+				mainGame->dInfo.player_type = NETPLAYER_TYPE_OBSERVER;
+				mainGame->btnLeaveGame->setText(dataManager.GetSysString(1350));
+				mainGame->btnLeaveGame->setVisible(true);
+				mainGame->btnSpectatorSwap->setVisible(true);
+			}
+			for(int i = 0; i < 6; ++i)
+				mainGame->dInfo.playerOut[i] = false;
+			mainGame->ClearFiveBubbles();
 		} else if(mainGame->dInfo.isFourPlayer) {
 			// Four players: the seats are drawn when the duel starts; MSG_START says who sits where.
 			if(selftype > 3) {
@@ -803,9 +824,9 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 			for(int i = 0; i < 60 && mainGame->dInfo.isFourPlayer && mainGame->FourBubblesShowing(); ++i)
 				mainGame->WaitFrameSignal(6);
 			// Five-a-side and the others: the same with their bubbles.
-			for(int i = 0; i < 60 && mainGame->dInfo.isFive && mainGame->FiveBubblesShowing(); ++i)
+			for(int i = 0; i < 60 && (mainGame->dInfo.isFive || mainGame->dInfo.isSix) && mainGame->FiveBubblesShowing(); ++i)
 				mainGame->WaitFrameSignal(6);
-			for(int i = 0; i < 60 && !mainGame->dInfo.isFourPlayer && !mainGame->dInfo.isFive && mainGame->TwoBubblesShowing(); ++i)
+			for(int i = 0; i < 60 && !mainGame->dInfo.isFourPlayer && !mainGame->dInfo.isFive && !mainGame->dInfo.isSix && mainGame->TwoBubblesShowing(); ++i)
 				mainGame->WaitFrameSignal(6);
 		} else {
 			mainGame->actionSignal.Reset();
@@ -924,8 +945,9 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		}
 		int player = chat_player_type;
 		auto play_sound = false;
-		if(mainGame->dInfo.isFive && FiveSeat(player) >= 0) {
-			// Five-a-side: a player's line (sent by lobby position, 0-6 and 8-10), with their name.
+		if(GroupLobby() && LobbySeat(player) >= 0) {
+			// Five-a-side: a player's line (sent by lobby position, 0-6 and 8-10), with their name
+			// (three-a-side: before the duel by lobby position 0-5, during it by seat).
 			if(mainGame->chkIgnore1->isChecked())
 				break;
 			// During the duel there's no chat: the line comes up in a speech bubble instead.
@@ -933,9 +955,9 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 			BufferIO::CopyCharArray(chat_msg, text);
 			mainGame->gMutex.lock();
 			if(mainGame->dInfo.isStarted)
-				botTheater.OnFiveChat(FiveSeat(player), text, skippable);
+				botTheater.OnFiveChat(LobbySeat(player), text, skippable);
 			else {
-				std::wstring line = mainGame->gameConf.hide_player_name ? L"[********]" : five_names[FiveSeat(player)];
+				std::wstring line = mainGame->gameConf.hide_player_name ? L"[********]" : five_names[LobbySeat(player)];
 				line += L": ";
 				line += text;
 				mainGame->AddChatMsg(line.c_str(), 17, true);
@@ -1025,8 +1047,8 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		STOC_HS_PlayerEnter packet;
 		std::memcpy(&packet, pdata, STOC_HS_PlayerEnter_size);
 		auto pkt = &packet;
-		if(mainGame->dInfo.isFive) {
-			int seat = FiveSeat(pkt->pos);
+		if(GroupLobby()) {
+			int seat = LobbySeat(pkt->pos);
 			if(seat < 0)
 				break;
 			BufferIO::NullTerminate(pkt->name);
@@ -1076,8 +1098,8 @@ void DuelClient::HandleSTOCPacketLan(unsigned char* data, int len) {
 		const auto* pkt = &packet;
 		unsigned char pos = (pkt->status >> 4) & 0xf;
 		unsigned char state = pkt->status & 0xf;
-		if(mainGame->dInfo.isFive) {
-			int seat = FiveSeat(pos);
+		if(GroupLobby()) {
+			int seat = LobbySeat(pos);
 			if(seat < 0)
 				break;
 			mainGame->gMutex.lock();
@@ -1443,7 +1465,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 		int player = mainGame->LocalPlayer(seat);
 		/*int reason = */BufferIO::ReadUInt8(pbuf);
 		botTheater.OnFourOut(seat);	// tournament results
-		if(player >= 0 && player < 4)
+		if(player >= 0 && player < mainGame->dInfo.players())
 			mainGame->dInfo.playerOut[player] = true;
 		break;
 	}
@@ -1451,17 +1473,18 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 		mainGame->dInfo.isFinished = true;
 		int player = BufferIO::ReadUInt8(pbuf);
 		int type = BufferIO::ReadUInt8(pbuf);
-		if(mainGame->dInfo.isFourPlayer) {
+		if(mainGame->dInfo.isMulti()) {
 			// Four players: the last player standing (or nobody), named by seat; in a team match,
-			// the winner's whole team.
+			// the winner's whole team (three-a-side: always a team).
 			botTheater.OnFourWin(player);	// tournament results
+			int seats = mainGame->dInfo.players();
 			mainGame->showcarddif = 110;
 			mainGame->showcardp = 0;
-			mainGame->showcardcode = (player < 4) ? 1 : 3;
+			mainGame->showcardcode = (player < seats) ? 1 : 3;
 			wchar_t vic_buf[256];
-			if(player < 4) {
+			if(player < seats) {
 				std::wstring winners;
-				for(int seat = 0; seat < 4; ++seat) {
+				for(int seat = 0; seat < seats; ++seat) {
 					if(seat != player && mainGame->dInfo.team4[seat] != mainGame->dInfo.team4[player])
 						continue;
 					if(!winners.empty())
@@ -1529,6 +1552,62 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 		mainGame->gMutex.lock();
 		mainGame->dField.Clear();
 		mainGame->dInfo.isInDuel = true;
+		if(mainGame->dInfo.isSix && !mainGame->dInfo.isReplay) {
+			// Bot Theater, three-a-side (see FourDuel::START_MSG_SIZE6): our seat or 0x10 for a
+			// spectator, the duel rule, who sits in each seat (by lobby position), each seat's LP,
+			// each seat's Deck and Extra Deck sizes, then each seat's team and colour, then 0.
+			auto& d = mainGame->dInfo;
+			int seattype = BufferIO::ReadUInt8(pbuf);
+			if(seattype & 0xf0)
+				d.player_type = NETPLAYER_TYPE_OBSERVER;
+			d.viewSeat = (seattype < 6) ? seattype : 0;
+			d.isFirst = (d.viewSeat / 3 == 0);
+			if(d.player_type == NETPLAYER_TYPE_OBSERVER)
+				mainGame->wPhase->setVisible(true);
+			d.duel_rule = BufferIO::ReadUInt8(pbuf);
+			for(int seat = 0; seat < 6; ++seat) {
+				int pos = BufferIO::ReadUInt8(pbuf);
+				BufferIO::CopyWStr(pos < 6 ? five_names[pos] : L"", d.names4[seat], 20);
+			}
+			for(int place = 0; place < 10; ++place) {
+				d.names5[place][0] = 0;
+				d.seat5[place] = 0xff;
+			}
+			for(int seat = 0; seat < 6; ++seat) {	// the speakers (DrawFiveSpeakers): place = team * 5 + role
+				int place = (seat / 3) * 5 + seat % 3;
+				BufferIO::CopyWStr(d.names4[seat], d.names5[place], 20);
+				d.seat5[place] = (unsigned char)seat;
+			}
+			BufferIO::CopyWStr(d.names4[1], d.hostname, 20);
+			BufferIO::CopyWStr(d.names4[4], d.clientname, 20);
+			botTheater.LoadSixAvatars();	// each seat's portrait, by name
+			mainGame->ClearFiveBubbles();
+			for(int seat = 0; seat < 6; ++seat) {
+				int local = mainGame->LocalPlayer(seat);
+				d.lp[local] = BufferIO::ReadInt32(pbuf);
+				d.start_lp6[local] = d.lp[local];
+				myswprintf(d.strLP[local], L"%d", d.lp[local]);
+				d.playerOut[local] = false;
+			}
+			for(int seat = 0; seat < 6; ++seat) {
+				int deckc = BufferIO::ReadInt16(pbuf);
+				int extrac = BufferIO::ReadInt16(pbuf);
+				mainGame->dField.Initial(mainGame->LocalPlayer(seat), deckc, extrac);
+			}
+			for(int seat = 0; seat < 6; ++seat)
+				d.team4[seat] = (unsigned char)(seat / 3);
+			pbuf += 6 + 6 + 1;	// teams, colours, the Speed Square byte
+			d.speedSquare = false;
+			d.turn = 0;
+			d.turn_player4 = 0;
+			d.is_shuffling = false;
+			select_hint = 0;
+			select_unselect_hint = 0;
+			last_select_hint = 0;
+			last_successful_msg_length = 0;
+			mainGame->gMutex.unlock();
+			return true;
+		}
 		if(mainGame->dInfo.isFourPlayer && !mainGame->dInfo.isReplay) {
 			// Bot Theater, four players (see FourDuel::START_MSG_SIZE): our seat or 0x10 for a
 			// spectator, the duel rule, who sits in each seat (by lobby position), each seat's
@@ -3813,6 +3892,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 		BufferIO::ReadUInt8(pbuf);
 		if(mainGame->dInfo.isReplay && mainGame->dInfo.isReplaySkiping)
 			return true;
+		int side_a = ClientField::Side(ca);	// (three-a-side: the attacker's team's side of the field)
 		float sy;
 		if (ld != 0) {
 			soundManager.PlaySoundEffect(SOUND_ATTACK);
@@ -3827,7 +3907,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 			mainGame->atk_t = irr::core::vector3df((xa + xd) / 2, (ya + yd) / 2, 0);
 			if (mainGame->dInfo.isFourPlayer)	// the arrow can point any way across the square field
 				mainGame->atk_r = irr::core::vector3df(0, 0, atan2(xd - xa, ya - yd));
-			else if (ca == 0)
+			else if (side_a == 0)
 				mainGame->atk_r = irr::core::vector3df(0, 0, -atan((xd - xa) / (yd - ya)));
 			else
 				mainGame->atk_r = irr::core::vector3df(0, 0, 3.1415926 - atan((xd - xa) / (yd - ya)));
@@ -3838,8 +3918,26 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 			float ya = mainGame->dField.attacker->curPos.Y;
 			float xd = 3.95f;
 			float yd = 3.5f;
-			if (ca == 0)
+			if (side_a == 0)
 				yd = -3.5f;
+			if ((mainGame->dInfo.isSix && cd >= 0 && cd < 6) || (mainGame->dInfo.isFive && (ca == 0 || ca == 1))) {
+				// Bot Theater, three-a-side: the arrow points at the attacked player's picture;
+				// five-a-side: at the picture of the other team's member straight across from the
+				// player taking the turn (whose column the attacker is in)
+				mainGame->gMutex.lock();
+				irr::core::recti box;
+				if (mainGame->dInfo.isSix)
+					box = mainGame->SixPortraitRect(cd);
+				else
+					box = mainGame->FivePortraitRect(1 - ca, 4 - mainGame->dInfo.member5[mainGame->LocalPlayer(ca)] % 5);
+				// the arrow's tip at the edge of the picture nearer the field
+				bool far_side = mainGame->dInfo.isSix ? (cd / 3 == 1) : (ca == 0);
+				irr::core::vector3df spot = mainGame->BoardPointUnder(box.getCenter().X,
+					far_side ? box.LowerRightCorner.Y : box.UpperLeftCorner.Y);
+				mainGame->gMutex.unlock();
+				xd = spot.X;
+				yd = spot.Y;
+			}
 			// Four players: the engine says who is attacked; the arrow points at that player's side.
 			if (mainGame->dInfo.isFourPlayer)
 				ClientField::FourGridPoint(cd, ClientField::Square() ? ClientField::FourHandA(cd) : -4.5f, 0.0f, &xd, &yd);
@@ -3847,7 +3945,7 @@ bool DuelClient::ClientAnalyze(unsigned char* msg, int len) {
 			mainGame->atk_t = irr::core::vector3df((xa + xd) / 2, (ya + yd) / 2, 0);
 			if (mainGame->dInfo.isFourPlayer)
 				mainGame->atk_r = irr::core::vector3df(0, 0, atan2(xd - xa, ya - yd));
-			else if (ca == 0)
+			else if (side_a == 0)
 				mainGame->atk_r = irr::core::vector3df(0, 0, -atan((xd - xa) / (yd - ya)));
 			else
 				mainGame->atk_r = irr::core::vector3df(0, 0, 3.1415926 - atan((xd - xa) / (yd - ya)));

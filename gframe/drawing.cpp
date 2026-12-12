@@ -96,10 +96,10 @@ void Game::DrawBackGround() {
 		ClientCard* nearField = nullptr;
 		ClientCard* farField = nullptr;
 		if(gameConf.draw_field_spell) {
-			if(dField.szone[0][5] && dField.szone[0][5]->position & POS_FACEUP)
-				nearField = dField.szone[0][5];
-			if(dField.szone[1][5] && dField.szone[1][5]->position & POS_FACEUP)
-				farField = dField.szone[1][5];
+			if(dField.SideS(0, 5) && dField.SideS(0, 5)->position & POS_FACEUP)
+				nearField = dField.SideS(0, 5);
+			if(dField.SideS(1, 5) && dField.SideS(1, 5)->position & POS_FACEUP)
+				farField = dField.SideS(1, 5);
 		}
 		botTheater.DrawFieldBackdrops(nearField, farField, nearBackdrop, farBackdrop);
 	}
@@ -109,10 +109,10 @@ void Game::DrawBackGround() {
 	if(gameConf.draw_field_spell) {
 		int fieldcode1 = -1;
 		int fieldcode2 = -1;
-		if(dField.szone[0][5] && dField.szone[0][5]->position & POS_FACEUP && !nearBackdrop)
-			fieldcode1 = dField.szone[0][5]->code;
-		if(dField.szone[1][5] && dField.szone[1][5]->position & POS_FACEUP && !farBackdrop)
-			fieldcode2 = dField.szone[1][5]->code;
+		if(dField.SideS(0, 5) && dField.SideS(0, 5)->position & POS_FACEUP && !nearBackdrop)
+			fieldcode1 = dField.SideS(0, 5)->code;
+		if(dField.SideS(1, 5) && dField.SideS(1, 5)->position & POS_FACEUP && !farBackdrop)
+			fieldcode2 = dField.SideS(1, 5)->code;
 		int fieldcode = (fieldcode1 > 0) ? fieldcode1 : fieldcode2;
 		// Bot Theater: the near side's Field Spell art is always turned round (180 degrees) and the
 		// far side's is always the right way up. When both sides have one (even the same card),
@@ -163,6 +163,33 @@ void Game::DrawBackGround() {
 		driver->drawVertexPrimitiveList(matManager.vField, 4, matManager.iRectangle, 2);
 	}
 	botTheater.DrawTurnGlow();	// Bot Theater: behind every card, hologram and piece of the interface
+	if(dInfo.isSix && dInfo.turn > 0 && botTheater.SixTurnHighlight()) {
+		// Bot Theater, three-a-side: a faint gold wash over the zones of the player taking the turn
+		int local = LocalPlayer(dInfo.turn_player4);
+		if(local >= 0 && local < 6) {
+			int side = local / 3, role = local % 3;
+			static const int mz[3][3] = { { 3, 4, 6 }, { 1, 2, 3 }, { 0, 1, 5 } };
+			static const int sz[3][3] = { { 2, 3, 4 }, { 1, 2, 3 }, { 0, 1, 2 } };
+			irr::video::SMaterial m;
+			m.Lighting = false;
+			m.ZWriteEnable = false;
+			m.MaterialType = irr::video::EMT_TRANSPARENT_VERTEX_ALPHA;
+			driver->setMaterial(m);
+			auto tint = [&](const irr::video::S3DVertex* quad) {
+				irr::video::S3DVertex v[4];
+				for(int i = 0; i < 4; ++i) {
+					v[i] = quad[i];
+					v[i].Color = 0x38ffd050;
+				}
+				driver->drawVertexPrimitiveList(v, 4, matManager.iRectangle, 2);
+			};
+			for(int k = 0; k < 3; ++k) {
+				if(mz[role][k] < 5 || rule)
+					tint(matManager.vFieldMzone[side][mz[role][k]]);
+				tint(matManager.vFieldSzone[side][sz[role][k]][rule]);
+			}
+		}
+	}
 	if(dInfo.isFive) {
 		// Bot Theater, five-a-side: a faint gold wash over the column of the player taking the
 		// turn (their Monster Zone, Spell & Trap Zone, and Extra Monster Zone in columns 2 and 4).
@@ -255,7 +282,7 @@ void Game::DrawBackGround() {
 			vertex = matManager.vFieldDeck[dField.hovered_controler];
 		else if (dField.hovered_location == LOCATION_MZONE) {
 			vertex = matManager.vFieldMzone[dField.hovered_controler][dField.hovered_sequence];
-			ClientCard* pcard = dField.mzone[dField.hovered_controler][dField.hovered_sequence];
+			ClientCard* pcard = dField.SideM(dField.hovered_controler, dField.hovered_sequence);
 			if(pcard && pcard->type & TYPE_LINK) {
 				DrawLinkedZones(pcard);
 			}
@@ -287,12 +314,12 @@ void Game::DrawLinkedZones(ClientCard* pcard) {
 	ClientCard* pcard2;
 	if (dField.hovered_sequence < 5) {
 		if (mark & LINK_MARKER_LEFT && dField.hovered_sequence > 0) {
-			pcard2 = dField.mzone[dField.hovered_controler][dField.hovered_sequence - 1];
+			pcard2 = dField.SideM(dField.hovered_controler, dField.hovered_sequence - 1);
 			CheckMutual(pcard2, LINK_MARKER_RIGHT);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[dField.hovered_controler][dField.hovered_sequence - 1], 4, matManager.iRectangle, 2);
 		}
 		if (mark & LINK_MARKER_RIGHT && dField.hovered_sequence < 4) {
-			pcard2 = dField.mzone[dField.hovered_controler][dField.hovered_sequence + 1];
+			pcard2 = dField.SideM(dField.hovered_controler, dField.hovered_sequence + 1);
 			CheckMutual(pcard2, LINK_MARKER_LEFT);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[dField.hovered_controler][dField.hovered_sequence + 1], 4, matManager.iRectangle, 2);
 		}
@@ -301,9 +328,9 @@ void Game::DrawLinkedZones(ClientCard* pcard) {
 				|| (mark & LINK_MARKER_TOP && dField.hovered_sequence == 1)
 				|| (mark & LINK_MARKER_TOP_RIGHT && dField.hovered_sequence == 0)) {
 				int arrow = (dField.hovered_sequence == 2) ? LINK_MARKER_BOTTOM_RIGHT : (dField.hovered_sequence == 1) ? LINK_MARKER_BOTTOM : LINK_MARKER_BOTTOM_LEFT;
-				pcard2 = dField.mzone[dField.hovered_controler][5];
+				pcard2 = dField.SideM(dField.hovered_controler, 5);
 				if (!pcard2) {
-					pcard2 = dField.mzone[1 - dField.hovered_controler][6];
+					pcard2 = dField.SideM(1 - dField.hovered_controler, 6);
 					arrow = (dField.hovered_sequence == 2) ? LINK_MARKER_TOP_LEFT : (dField.hovered_sequence == 1) ? LINK_MARKER_TOP : LINK_MARKER_TOP_RIGHT;
 				}
 				CheckMutual(pcard2, arrow);
@@ -313,9 +340,9 @@ void Game::DrawLinkedZones(ClientCard* pcard) {
 				|| (mark & LINK_MARKER_TOP && dField.hovered_sequence == 3)
 				|| (mark & LINK_MARKER_TOP_RIGHT && dField.hovered_sequence == 2)) {
 				int arrow = (dField.hovered_sequence == 4) ? LINK_MARKER_BOTTOM_RIGHT : (dField.hovered_sequence == 3) ? LINK_MARKER_BOTTOM : LINK_MARKER_BOTTOM_LEFT;
-				pcard2 = dField.mzone[dField.hovered_controler][6];
+				pcard2 = dField.SideM(dField.hovered_controler, 6);
 				if (!pcard2) {
-					pcard2 = dField.mzone[1 - dField.hovered_controler][5];
+					pcard2 = dField.SideM(1 - dField.hovered_controler, 5);
 					arrow = (dField.hovered_sequence == 4) ? LINK_MARKER_TOP_LEFT : (dField.hovered_sequence == 3) ? LINK_MARKER_TOP : LINK_MARKER_TOP_RIGHT;
 				}
 				CheckMutual(pcard2, arrow);
@@ -325,32 +352,32 @@ void Game::DrawLinkedZones(ClientCard* pcard) {
 	} else {
 		int swap = (dField.hovered_sequence == 5) ? 0 : 2;
 		if (mark & LINK_MARKER_BOTTOM_LEFT) {
-			pcard2 = dField.mzone[dField.hovered_controler][0 + swap];
+			pcard2 = dField.SideM(dField.hovered_controler, 0 + swap);
 			CheckMutual(pcard2, LINK_MARKER_TOP_RIGHT);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[dField.hovered_controler][0 + swap], 4, matManager.iRectangle, 2);
 		}
 		if (mark & LINK_MARKER_BOTTOM) {
-			pcard2 = dField.mzone[dField.hovered_controler][1 + swap];
+			pcard2 = dField.SideM(dField.hovered_controler, 1 + swap);
 			CheckMutual(pcard2, LINK_MARKER_TOP);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[dField.hovered_controler][1 + swap], 4, matManager.iRectangle, 2);
 		}
 		if (mark & LINK_MARKER_BOTTOM_RIGHT) {
-			pcard2 = dField.mzone[dField.hovered_controler][2 + swap];
+			pcard2 = dField.SideM(dField.hovered_controler, 2 + swap);
 			CheckMutual(pcard2, LINK_MARKER_TOP_LEFT);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[dField.hovered_controler][2 + swap], 4, matManager.iRectangle, 2);
 		}
 		if (mark & LINK_MARKER_TOP_LEFT) {
-			pcard2 = dField.mzone[1 - dField.hovered_controler][4 - swap];
+			pcard2 = dField.SideM(1 - dField.hovered_controler, 4 - swap);
 			CheckMutual(pcard2, LINK_MARKER_TOP_LEFT);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[1 - dField.hovered_controler][4 - swap], 4, matManager.iRectangle, 2);
 		}
 		if (mark & LINK_MARKER_TOP) {
-			pcard2 = dField.mzone[1 - dField.hovered_controler][3 - swap];
+			pcard2 = dField.SideM(1 - dField.hovered_controler, 3 - swap);
 			CheckMutual(pcard2, LINK_MARKER_TOP);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[1 - dField.hovered_controler][3 - swap], 4, matManager.iRectangle, 2);
 		}
 		if (mark & LINK_MARKER_TOP_RIGHT) {
-			pcard2 = dField.mzone[1 - dField.hovered_controler][2 - swap];
+			pcard2 = dField.SideM(1 - dField.hovered_controler, 2 - swap);
 			CheckMutual(pcard2, LINK_MARKER_TOP_RIGHT);
 			driver->drawVertexPrimitiveList(&matManager.vFieldMzone[1 - dField.hovered_controler][2 - swap], 4, matManager.iRectangle, 2);
 		}
@@ -375,7 +402,8 @@ void Game::DrawCards() {
 		for(auto it = dField.deck[p].begin(); it != dField.deck[p].end(); ++it)
 			DrawCard(*it);
 		for(auto it = dField.hand[p].begin(); it != dField.hand[p].end(); ++it)
-			DrawCard(*it);
+			if(!dInfo.isSix || (*it)->is_moving)	// three-a-side: hands show beside the portraits (DrawSixPortraits)
+				DrawCard(*it);
 		for(auto it = dField.grave[p].begin(); it != dField.grave[p].end(); ++it)
 			DrawCard(*it);
 		for(auto it = dField.remove[p].begin(); it != dField.remove[p].end(); ++it)
@@ -425,7 +453,7 @@ void Game::DrawCard(ClientCard* pcard) {
 		driver->drawVertexPrimitiveList(matManager.vCardFront, 4, matManager.iRectangle, 2);
 	}
 	if(m22 < 0.99 || pcard->is_moving) {
-		matManager.mCard.setTexture(0, imageManager.tCover[pcard->controler]);
+		matManager.mCard.setTexture(0, imageManager.tCover[dInfo.isSix ? ClientField::Side(pcard->controler) : pcard->controler]);
 		driver->setMaterial(matManager.mCard);
 		driver->drawVertexPrimitiveList(matManager.vCardBack, 4, matManager.iRectangle, 2);
 	}
@@ -470,8 +498,9 @@ void Game::DrawCard(ClientCard* pcard) {
 		matManager.mTexture.setTexture(0, imageManager.tAttack);
 		driver->setMaterial(matManager.mTexture);
 		irr::core::matrix4 atk;
-		atk.setTranslation(pcard->curPos + irr::core::vector3df(0, (pcard->controler == 0 ? -1 : 1) * (atkdy / 4.0f + 0.35f), 0.05f));
-		atk.setRotationRadians(irr::core::vector3df(0, 0, pcard->controler == 0 ? 0 : 3.1415926f));
+		int atk_side = ClientField::Side(pcard->controler);
+		atk.setTranslation(pcard->curPos + irr::core::vector3df(0, (atk_side == 0 ? -1 : 1) * (atkdy / 4.0f + 0.35f), 0.05f));
+		atk.setRotationRadians(irr::core::vector3df(0, 0, atk_side == 0 ? 0 : 3.1415926f));
 		driver->setTransform(irr::video::ETS_WORLD, atk);
 		driver->drawVertexPrimitiveList(matManager.vSymbol, 4, matManager.iRectangle, 2);
 	}
@@ -495,25 +524,25 @@ void Game::DrawMisc() {
 	for(int player = 0; player < 2; ++player) {
 		if(dField.deck_act[player]) {
 			im.setTranslation(irr::core::vector3df((matManager.vFieldDeck[player][0].Pos.X + matManager.vFieldDeck[player][1].Pos.X) / 2,
-				(matManager.vFieldDeck[player][0].Pos.Y + matManager.vFieldDeck[player][2].Pos.Y) / 2, dField.deck[player].size() * 0.01f + 0.02f));
+				(matManager.vFieldDeck[player][0].Pos.Y + matManager.vFieldDeck[player][2].Pos.Y) / 2, dField.SideCount(player, LOCATION_DECK) * 0.01f + 0.02f));
 			driver->setTransform(irr::video::ETS_WORLD, im);
 			driver->drawVertexPrimitiveList(matManager.vActivate, 4, matManager.iRectangle, 2);
 		}
 		if(dField.grave_act[player]) {
 			im.setTranslation(irr::core::vector3df((matManager.vFieldGrave[player][rule][0].Pos.X + matManager.vFieldGrave[player][rule][1].Pos.X) / 2,
-				(matManager.vFieldGrave[player][rule][0].Pos.Y + matManager.vFieldGrave[player][rule][2].Pos.Y) / 2, dField.grave[player].size() * 0.01f + 0.02f));
+				(matManager.vFieldGrave[player][rule][0].Pos.Y + matManager.vFieldGrave[player][rule][2].Pos.Y) / 2, dField.SideCount(player, LOCATION_GRAVE) * 0.01f + 0.02f));
 			driver->setTransform(irr::video::ETS_WORLD, im);
 			driver->drawVertexPrimitiveList(matManager.vActivate, 4, matManager.iRectangle, 2);
 		}
 		if(dField.remove_act[player]) {
 			im.setTranslation(irr::core::vector3df((matManager.vFieldRemove[player][rule][0].Pos.X + matManager.vFieldRemove[player][rule][1].Pos.X) / 2,
-				(matManager.vFieldRemove[player][rule][0].Pos.Y + matManager.vFieldRemove[player][rule][2].Pos.Y) / 2, dField.remove[player].size() * 0.01f + 0.02f));
+				(matManager.vFieldRemove[player][rule][0].Pos.Y + matManager.vFieldRemove[player][rule][2].Pos.Y) / 2, dField.SideCount(player, LOCATION_REMOVED) * 0.01f + 0.02f));
 			driver->setTransform(irr::video::ETS_WORLD, im);
 			driver->drawVertexPrimitiveList(matManager.vActivate, 4, matManager.iRectangle, 2);
 		}
 		if(dField.extra_act[player]) {
 			im.setTranslation(irr::core::vector3df((matManager.vFieldExtra[player][0].Pos.X + matManager.vFieldExtra[player][1].Pos.X) / 2,
-				(matManager.vFieldExtra[player][0].Pos.Y + matManager.vFieldExtra[player][2].Pos.Y) / 2, dField.extra[player].size() * 0.01f + 0.02f));
+				(matManager.vFieldExtra[player][0].Pos.Y + matManager.vFieldExtra[player][2].Pos.Y) / 2, dField.SideCount(player, LOCATION_EXTRA) * 0.01f + 0.02f));
 			driver->setTransform(irr::video::ETS_WORLD, im);
 			driver->drawVertexPrimitiveList(matManager.vActivate, 4, matManager.iRectangle, 2);
 		}
@@ -570,11 +599,11 @@ void Game::DrawMisc() {
 		matManager.mTexture.setTexture(0, imageManager.tNegated);
 		driver->setMaterial(matManager.mTexture);
 		ig.setTranslation(irr::core::vector3df((matManager.vFieldGrave[0][rule][0].Pos.X + matManager.vFieldGrave[0][rule][1].Pos.X) / 2,
-			(matManager.vFieldGrave[0][rule][0].Pos.Y + matManager.vFieldGrave[0][rule][2].Pos.Y) / 2, dField.grave[0].size() * 0.01f + 0.02f));
+			(matManager.vFieldGrave[0][rule][0].Pos.Y + matManager.vFieldGrave[0][rule][2].Pos.Y) / 2, dField.SideCount(0, LOCATION_GRAVE) * 0.01f + 0.02f));
 		driver->setTransform(irr::video::ETS_WORLD, ig);
 		driver->drawVertexPrimitiveList(matManager.vNegate, 4, matManager.iRectangle, 2);
 		ig.setTranslation(irr::core::vector3df((matManager.vFieldGrave[1][rule][0].Pos.X + matManager.vFieldGrave[1][rule][1].Pos.X) / 2,
-			(matManager.vFieldGrave[1][rule][0].Pos.Y + matManager.vFieldGrave[1][rule][2].Pos.Y) / 2, dField.grave[1].size() * 0.01f + 0.02f));
+			(matManager.vFieldGrave[1][rule][0].Pos.Y + matManager.vFieldGrave[1][rule][2].Pos.Y) / 2, dField.SideCount(1, LOCATION_GRAVE) * 0.01f + 0.02f));
 		driver->setTransform(irr::video::ETS_WORLD, ig);
 		driver->drawVertexPrimitiveList(matManager.vNegate, 4, matManager.iRectangle, 2);
 	}
@@ -633,7 +662,7 @@ void Game::DrawMisc() {
 		lpccolor -= 0x19000000;
 		lpframe--;
 	}
-	if(lpcstring.size()) {
+	if(lpcstring.size() && !dInfo.isSix) {	// (three-a-side: by the player's portrait)
 		if(lpplayer == 0) {
 			DrawShadowText(lpcFont, lpcstring, ResizeF(400, 472, 922, 520), Resize(0, 2, 2, 0), lpccolor, lpccolor | 0x00ffffff, true, false, 0);
 		} else {
@@ -652,7 +681,9 @@ void Game::DrawMisc() {
 
 	DrawRanks();
 
-	if(fivePanel)
+	if(fivePanel && dInfo.isSix)
+		DrawSixTurnCounter();	// three-a-side: each player's LP is by their portrait (DrawSixPortraits)
+	else if(fivePanel)
 		DrawFiveBars();
 	else {
 	DrawShadowText(numFont, dInfo.strLP[0], Resize(330, 12, 631, 30), Resize(0, 1, 2, 0), mainGame->playerlpcolor, 0xff000000, true, false, 0);
@@ -687,7 +718,7 @@ void Game::DrawMisc() {
 	// at the card's front edge where the back-row holograms cover it.
 	bool raiseStats = botTheater.RaiseNearStats();
 	for(int i = 0; i < 5; ++i) {
-		pcard = dField.mzone[0][i];
+		pcard = dField.SideM(0, i);
 		if(pcard && pcard->code != 0) {
 			if(raiseStats)
 				DrawStatus(pcard, 502 + i * 81, 373, 473 + i * 80, 356);
@@ -695,102 +726,102 @@ void Game::DrawMisc() {
 				DrawStatus(pcard, 493 + i * 85, 416, 473 + i * 80, 356);
 		}
 	}
-	pcard = dField.mzone[0][5];
+	pcard = dField.SideM(0, 5);
 	if(pcard && pcard->code != 0)
 		DrawStatus(pcard, 589, 338, 563, 291);
-	pcard = dField.mzone[0][6];
+	pcard = dField.SideM(0, 6);
 	if(pcard && pcard->code != 0)
 		DrawStatus(pcard, 743, 338, 712, 291);
 	for(int i = 0; i < 5; ++i) {
-		pcard = dField.mzone[1][i];
+		pcard = dField.SideM(1, i);
 		if(pcard && (pcard->position & POS_FACEUP))
 			DrawStatus(pcard, 803 - i * 68, 235, 779 - i * 71, 272);
 	}
-	pcard = dField.mzone[1][5];
+	pcard = dField.SideM(1, 5);
 	if(pcard && (pcard->position & POS_FACEUP))
 		DrawStatus(pcard, 739, 291, 710, 338);
-	pcard = dField.mzone[1][6];
+	pcard = dField.SideM(1, 6);
 	if(pcard && (pcard->position & POS_FACEUP))
 		DrawStatus(pcard, 593, 291, 555, 338);
 	if(dInfo.duel_rule < 4) {
-		pcard = dField.szone[0][6];
+		pcard = dField.SideS(0, 6);
 		if(pcard) {
 			DrawShadowText(adFont, pcard->lscstring, ResizeF(427, 395, 439, 415), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		pcard = dField.szone[0][7];
+		pcard = dField.SideS(0, 7);
 		if(pcard) {
 			DrawShadowText(adFont, pcard->rscstring, ResizeF(881, 395, 913, 415), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		pcard = dField.szone[1][6];
+		pcard = dField.SideS(1, 6);
 		if(pcard) {
 			DrawShadowText(adFont, pcard->lscstring, ResizeF(840, 246, 872, 266), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		pcard = dField.szone[1][7];
+		pcard = dField.SideS(1, 7);
 		if(pcard) {
 			DrawShadowText(adFont, pcard->rscstring, ResizeF(464, 246, 496, 266), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
 	} else {
-		pcard = dField.szone[0][0];
+		pcard = dField.SideS(0, 0);
 		if(pcard && (pcard->type & TYPE_PENDULUM) && !pcard->equipTarget) {
 			DrawShadowText(adFont, pcard->lscstring, ResizeF(455, 431, 467, 451), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		pcard = dField.szone[0][4];
+		pcard = dField.SideS(0, 4);
 		if(pcard && (pcard->type & TYPE_PENDULUM) && !pcard->equipTarget) {
 			DrawShadowText(adFont, pcard->rscstring, ResizeF(851, 431, 883, 451), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		pcard = dField.szone[1][0];
+		pcard = dField.SideS(1, 0);
 		if(pcard && (pcard->type & TYPE_PENDULUM) && !pcard->equipTarget) {
 			DrawShadowText(adFont, pcard->lscstring, ResizeF(807, 223, 839, 243), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		pcard = dField.szone[1][4];
+		pcard = dField.SideS(1, 4);
 		if(pcard && (pcard->type & TYPE_PENDULUM) && !pcard->equipTarget) {
 			DrawShadowText(adFont, pcard->rscstring, ResizeF(499, 223, 531, 243), Resize(1, 1, 1, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
 	}
-	if(dField.extra[0].size()) {
-		int offset = (dField.extra[0].size() >= 10) ? 0 : numFont->getDimension(dataManager.GetNumString(1)).Width;
-		DrawShadowText(numFont, dataManager.GetNumString(dField.extra[0].size()), ResizeF(320, 563, 373, 553, offset, 0, 0, 0), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-		DrawShadowText(numFont, dataManager.GetNumString(dField.extra_p_count[0], true), ResizeF(340, 563, 393, 553), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+	if(dField.SideCount(0, LOCATION_EXTRA)) {
+		int offset = (dField.SideCount(0, LOCATION_EXTRA) >= 10) ? 0 : numFont->getDimension(dataManager.GetNumString(1)).Width;
+		DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(0, LOCATION_EXTRA)), ResizeF(320, 563, 373, 553, offset, 0, 0, 0), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		DrawShadowText(numFont, dataManager.GetNumString(dField.SideExtraP(0), true), ResizeF(340, 563, 393, 553), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 	}
-	if(dField.deck[0].size()) {
-		DrawShadowText(numFont, dataManager.GetNumString(dField.deck[0].size()), ResizeF(908, 563, 1023, 553), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-	}
-	if (rule == 0) {
-		if (dField.grave[0].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.grave[0].size()), ResizeF(837, 376, 986, 381), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-		}
-		if (dField.remove[0].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.remove[0].size()), ResizeF(1015, 376, 959, 381), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-		}
-	} else {
-		if (dField.grave[0].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.grave[0].size()), ResizeF(870, 457, 1004, 462), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-		}
-		if (dField.remove[0].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.remove[0].size()), ResizeF(837, 376, 986, 381), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-		}
-	}
-	if(dField.extra[1].size()) {
-		int offset = (dField.extra[1].size() >= 10) ? 0 : numFont->getDimension(dataManager.GetNumString(1)).Width;
-		DrawShadowText(numFont, dataManager.GetNumString(dField.extra[1].size()), ResizeF(808, 208, 900, 233, offset, 0, 0, 0), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-		DrawShadowText(numFont, dataManager.GetNumString(dField.extra_p_count[1], true), ResizeF(828, 208, 920, 233), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
-	}
-	if(dField.deck[1].size()) {
-		DrawShadowText(numFont, dataManager.GetNumString(dField.deck[1].size()), ResizeF(465, 208, 483, 233), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+	if(dField.SideCount(0, LOCATION_DECK)) {
+		DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(0, LOCATION_DECK)), ResizeF(908, 563, 1023, 553), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 	}
 	if (rule == 0) {
-		if (dField.grave[1].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.grave[1].size()), ResizeF(420, 311, 464, 282), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		if (dField.SideCount(0, LOCATION_GRAVE)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(0, LOCATION_GRAVE)), ResizeF(837, 376, 986, 381), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		if (dField.remove[1].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.remove[1].size()), ResizeF(300, 311, 445, 341), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		if (dField.SideCount(0, LOCATION_REMOVED)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(0, LOCATION_REMOVED)), ResizeF(1015, 376, 959, 381), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
 	} else {
-		if (dField.grave[1].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.grave[1].size()), ResizeF(455, 250, 464, 300), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		if (dField.SideCount(0, LOCATION_GRAVE)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(0, LOCATION_GRAVE)), ResizeF(870, 457, 1004, 462), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
-		if (dField.remove[1].size()) {
-			DrawShadowText(numFont, dataManager.GetNumString(dField.remove[1].size()), ResizeF(420, 311, 464, 282), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		if (dField.SideCount(0, LOCATION_REMOVED)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(0, LOCATION_REMOVED)), ResizeF(837, 376, 986, 381), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		}
+	}
+	if(dField.SideCount(1, LOCATION_EXTRA)) {
+		int offset = (dField.SideCount(1, LOCATION_EXTRA) >= 10) ? 0 : numFont->getDimension(dataManager.GetNumString(1)).Width;
+		DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(1, LOCATION_EXTRA)), ResizeF(808, 208, 900, 233, offset, 0, 0, 0), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		DrawShadowText(numFont, dataManager.GetNumString(dField.SideExtraP(1), true), ResizeF(828, 208, 920, 233), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+	}
+	if(dField.SideCount(1, LOCATION_DECK)) {
+		DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(1, LOCATION_DECK)), ResizeF(465, 208, 483, 233), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+	}
+	if (rule == 0) {
+		if (dField.SideCount(1, LOCATION_GRAVE)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(1, LOCATION_GRAVE)), ResizeF(420, 311, 464, 282), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		}
+		if (dField.SideCount(1, LOCATION_REMOVED)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(1, LOCATION_REMOVED)), ResizeF(300, 311, 445, 341), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		}
+	} else {
+		if (dField.SideCount(1, LOCATION_GRAVE)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(1, LOCATION_GRAVE)), ResizeF(455, 250, 464, 300), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
+		}
+		if (dField.SideCount(1, LOCATION_REMOVED)) {
+			DrawShadowText(numFont, dataManager.GetNumString(dField.SideCount(1, LOCATION_REMOVED)), ResizeF(420, 311, 464, 282), Resize(0, 1, 2, 1), mainGame->extracolor, 0xff000000, true, false, 0);
 		}
 	}
 	if(fivePanel)
@@ -1481,33 +1512,50 @@ static irr::core::vector2di FiveScreen(float x, float y, float z = 0)
 // just above their hand, and the near team's along the bottom, just below theirs. Drawn before the cards, so a hand that reaches them
 // covers them. The gold frame marks whoever's turn it is; the member answering for the other
 // team (the last of them to play) has a thin white edge.
+// Bot Theater, five-a-side: where a member's picture goes (local side 0 near, 1 far; member 0-4):
+// in line with their own column, the column's line carried on to the portrait's row (the line
+// through the middle of their Monster Zone and of their Spell & Trap Zone, as the field shows it;
+// the columns draw together towards the top of the window, so the far team's portraits are
+// closer together than the near team's). The near team's along the bottom, the far team's above
+// their hand.
+irr::core::recti Game::FivePortraitRect(int local, int member)
+{
+	int far_hand_top = (int)(FieldY(botTheater.FarHandTop()) * yScale);
+	int a = std::max(8, (int)((local == 0 ? 60 : 46) * yScale));	// square pictures, the near team's bigger
+	int ay = (local == 0) ? (int)window_size.Height - 2 - a : std::max(2, far_hand_top - 3 - a);
+	int col = 4 - member;
+	const irr::video::S3DVertex* mz = matManager.vFieldMzone[local][col];
+	const irr::video::S3DVertex* sz = matManager.vFieldSzone[local][col][dInfo.duel_rule >= 4 ? 1 : 0];
+	auto m = FiveScreen((mz[0].Pos.X + mz[1].Pos.X) / 2, (mz[0].Pos.Y + mz[2].Pos.Y) / 2);
+	auto z = FiveScreen((sz[0].Pos.X + sz[1].Pos.X) / 2, (sz[0].Pos.Y + sz[2].Pos.Y) / 2);
+	int row_y = ay + a / 2;
+	int centre_x = m.X;
+	if (z.Y != m.Y)
+		centre_x = (int)std::lround(m.X + (double)(row_y - m.Y) * (z.X - m.X) / (z.Y - m.Y));
+	int ax = centre_x - a / 2;
+	return irr::core::recti(ax, ay, ax + a, ay + a);
+}
+// Bot Theater, five-a-side and three-a-side: the spot on the board (height 0) under a point of
+// the window, for aiming a direct attack's arrow at a portrait beside the field.
+irr::core::vector3df Game::BoardPointUnder(int x, int y)
+{
+	irr::core::line3df ray = smgr->getSceneCollisionManager()->getRayFromScreenCoordinates(irr::core::position2di(x, y), camera);
+	irr::core::vector3df dir = ray.end - ray.start;
+	if (std::fabs(dir.Z) < 1e-6f)
+		return irr::core::vector3df(3.95f, 0, 0);
+	float t = -ray.start.Z / dir.Z;
+	return ray.start + dir * t;
+}
 void Game::DrawFivePortraits()
 {
 	int turn_side = botTheater.FiveTurnSide();
-	int far_hand_top = (int)(FieldY(botTheater.FarHandTop()) * yScale);
 	for (int local = 0; local < 2; ++local)
 	{
 		int side = LocalPlayer(local);	// the duel's numbering
-		int a = std::max(8, (int)((local == 0 ? 60 : 46) * yScale));	// square pictures, the near team's bigger
-		int ay = (local == 0) ? (int)window_size.Height - 2 - a : std::max(2, far_hand_top - 3 - a);
 		for (int member = 0; member < 5; ++member)
 		{
 			int place = side * 5 + member;
-			// The member's own column, carried on to the portrait's row: the line through the
-			// middle of their Monster Zone and of their Spell & Trap Zone, as the field shows it
-			// (the columns draw together towards the top of the window, so the far team's
-			// portraits are closer together than the near team's).
-			int col = 4 - member;
-			const irr::video::S3DVertex* mz = matManager.vFieldMzone[local][col];
-			const irr::video::S3DVertex* sz = matManager.vFieldSzone[local][col][dInfo.duel_rule >= 4 ? 1 : 0];
-			auto m = FiveScreen((mz[0].Pos.X + mz[1].Pos.X) / 2, (mz[0].Pos.Y + mz[2].Pos.Y) / 2);
-			auto z = FiveScreen((sz[0].Pos.X + sz[1].Pos.X) / 2, (sz[0].Pos.Y + sz[2].Pos.Y) / 2);
-			int row_y = ay + a / 2;
-			int centre_x = m.X;
-			if (z.Y != m.Y)
-				centre_x = (int)std::lround(m.X + (double)(row_y - m.Y) * (z.X - m.X) / (z.Y - m.Y));
-			int ax = centre_x - a / 2;
-			irr::core::recti box(ax, ay, ax + a, ay + a);
+			irr::core::recti box = FivePortraitRect(local, member);
 			irr::video::ITexture* avatar = imageManager.tAvatar[place];
 			if (avatar)
 				driver->draw2DImage(avatar, box, irr::core::recti(irr::core::dimension2di(0, 0), avatar->getSize()), nullptr, nullptr, true);
@@ -1527,6 +1575,145 @@ void Game::DrawFivePortraits()
 			}
 		}
 	}
+}
+// Bot Theater, three-a-side: a card back turned by `angle` (radians, clockwise) about (px, py),
+// its bottom edge's middle `drop` pixels below the pivot when upright, w x h pixels.
+static void DrawTurnedBack(irr::video::IVideoDriver* driver, irr::video::ITexture* tex, float px, float py, float w, float h,
+		float drop, float angle, irr::video::SColor tint) {
+	float cs = std::cos(angle), sn = std::sin(angle);
+	// corners relative to the pivot (y down): bottom middle at (0, drop)
+	const float cx[4] = { -w / 2, w / 2, -w / 2, w / 2 };
+	const float cy[4] = { drop - h, drop - h, drop, drop };
+	const float u[4] = { 0, 1, 0, 1 }, v[4] = { 0, 0, 1, 1 };
+	irr::video::S3DVertex vt[4];
+	for(int i = 0; i < 4; ++i)
+		vt[i] = irr::video::S3DVertex(px + cx[i] * cs - cy[i] * sn, py + cx[i] * sn + cy[i] * cs, 0, 0, 0, 1, tint, u[i], v[i]);
+	irr::u16 idx[6] = { 0, 1, 2, 2, 1, 3 };
+	irr::video::SMaterial m;
+	m.Lighting = false;
+	m.ZBuffer = irr::video::ECFN_DISABLED;
+	m.MaterialType = irr::video::EMT_ONETEXTURE_BLEND;
+	m.MaterialTypeParam = irr::video::pack_textureBlendFunc(irr::video::EBF_SRC_ALPHA, irr::video::EBF_ONE_MINUS_SRC_ALPHA,
+		irr::video::EMFN_MODULATE_1X, irr::video::EAS_VERTEX_COLOR | irr::video::EAS_TEXTURE);
+	m.setTexture(0, tex);
+	driver->setMaterial(m);
+	driver->draw2DVertexPrimitiveList(vt, 4, idx, 2);
+}
+// Bot Theater, three-a-side: each player's picture in line with their part of the field (the right
+// player's two columns, the centre player's middle column, the left player's two columns, carried on
+// past the field's edge): the far team's in a row along the top of the window, the near team's
+// along the bottom. Behind each picture the backs of the cards in that player's hand fan out
+// (above it for the near team, below it for the far team); over it, their name and LP. The gold
+// frame marks whoever's turn it is; a player who is out is greyed.
+// Bot Theater, three-a-side: where a local player's picture goes: in line with the middle of their
+// columns (the right player's two, the centre player's middle one, the left player's two), carried
+// on past the field's edge; the near team's along the bottom, the far team's above the far half of
+// the field (leaving room for their fanned hand below).
+irr::core::recti Game::SixPortraitRect(int local)
+{
+	int side = local / 3, role = local % 3;
+	int rule = dInfo.duel_rule >= 4 ? 1 : 0;
+	int a = std::max(10, (int)((side == 0 ? 66 : 56) * yScale));	// square pictures, the near team's bigger
+	// the near team along the bottom of the window, the far team along the top (their fanned
+	// hands hang below them, above the field)
+	int ay = (side == 0) ? (int)window_size.Height - 3 - a : (int)(6 * yScale);
+	static const int cols[3][2] = { { 3, 4 }, { 2, 2 }, { 0, 1 } };
+	double cx_sum = 0;
+	int row_y = ay + a / 2;
+	for (int k = 0; k < 2; ++k)
+	{
+		const irr::video::S3DVertex* mz = matManager.vFieldMzone[side][cols[role][k]];
+		const irr::video::S3DVertex* sz = matManager.vFieldSzone[side][cols[role][k]][rule];
+		auto m = FiveScreen((mz[0].Pos.X + mz[1].Pos.X) / 2, (mz[0].Pos.Y + mz[2].Pos.Y) / 2);
+		auto z = FiveScreen((sz[0].Pos.X + sz[1].Pos.X) / 2, (sz[0].Pos.Y + sz[2].Pos.Y) / 2);
+		double x = m.X;
+		if (z.Y != m.Y)
+			x = m.X + (double)(row_y - m.Y) * (z.X - m.X) / (z.Y - m.Y);
+		cx_sum += x;
+	}
+	int centre_x = (int)std::lround(cx_sum / 2);
+	int ax = centre_x - a / 2;
+	return irr::core::recti(ax, ay, ax + a, ay + a);
+}
+void Game::DrawSixPortraits()
+{
+	int turn_local = (dInfo.turn > 0 && botTheater.SixTurnHighlight()) ? LocalPlayer(dInfo.turn_player4) : -1;
+	for (int side = 0; side < 2; ++side)
+	{
+		for (int role = 0; role < 3; ++role)
+		{
+			int local = side * 3 + role;
+			int seat = (local + 3 * (dInfo.viewSeat / 3)) % 6;
+			irr::core::recti box = SixPortraitRect(local);
+			int a = box.getWidth(), ay = box.UpperLeftCorner.Y;
+			int centre_x = (box.UpperLeftCorner.X + box.LowerRightCorner.X) / 2;
+			bool out = dInfo.playerOut[local];
+			// the hand: card backs fanned behind the picture
+			int n = (int)dField.hand[local].size();
+			if (n > 0 && !out)
+			{
+				irr::video::ITexture* back = imageManager.tCover[side == 0 ? 2 : 3];
+				float w = a * 0.46f, h = w * 1.45f;
+				float spread = std::min(0.95f, 0.16f * (n - 1));	// total angle, radians
+				float px = (float)centre_x, py = side == 0 ? (float)(ay + a * 0.55f) : (float)(ay + a * 0.45f);
+				float drop = side == 0 ? -(a * 0.05f) : -(a * 0.05f);
+				for (int i = 0; i < n; ++i)
+				{
+					float t = (n == 1) ? 0.0f : (i / (float)(n - 1) - 0.5f);
+					float angle = spread * t + (side == 0 ? 0.0f : 3.1415926f);	// the far team's fan hangs downward
+					if (back)
+						DrawTurnedBack(driver, back, px, py, w, h, drop - a * 0.42f, angle, irr::video::SColor(255, 255, 255, 255));
+				}
+			}
+			irr::video::ITexture* avatar = imageManager.tAvatar[(seat / 3) * 5 + seat % 3];
+			irr::video::SColor tint = out ? irr::video::SColor(255, 90, 90, 90) : irr::video::SColor(255, 255, 255, 255);
+			irr::video::SColor tints[4] = { tint, tint, tint, tint };
+			if (avatar)
+				driver->draw2DImage(avatar, box, irr::core::recti(irr::core::dimension2di(0, 0), avatar->getSize()), nullptr, tints, true);
+			else
+			{
+				driver->draw2DRectangle(0x90000000, box);
+				driver->draw2DRectangleOutline(box, 0x60ffffff);
+			}
+			if (local == turn_local && !out)
+				botTheater.DrawTurnHighlight(box.UpperLeftCorner.X, box.UpperLeftCorner.Y, box.LowerRightCorner.X, box.LowerRightCorner.Y);
+			// name (a strip across the bottom of the picture, as wide as the name needs, up to the
+			// space between pictures) and LP (a strip across the top)
+			const wchar_t* name = gameConf.hide_player_name ? L"[****]" : dInfo.names4[seat];
+			int name_h = (int)textFont->getDimension(L"Ag").Height + 2;
+			int lp_h = (int)numFont->getDimension(L"0").Height + 2;
+			int max_w = (int)(118 * xScale);
+			int name_w = std::min(max_w, std::max(a, (int)textFont->getDimension(name).Width + 8));
+			irr::core::recti name_box(centre_x - name_w / 2, box.LowerRightCorner.Y - name_h, centre_x + name_w / 2, box.LowerRightCorner.Y);
+			driver->draw2DRectangle(0xb0000000, name_box);
+			irr::core::recti name_clip = name_box;
+			DrawShadowText(textFont, name, name_box, irr::core::recti(0, 1, 1, 0), out ? 0xff909090 : (unsigned int)mainGame->usernamecolor, 0xff000000, true, true, &name_clip);
+			const wchar_t* lp = out ? L"OUT" : dInfo.strLP[local];
+			int lp_w = std::max(a * 2 / 3, (int)numFont->getDimension(lp).Width + 8);
+			irr::core::recti lp_box(centre_x - lp_w / 2, box.UpperLeftCorner.Y, centre_x + lp_w / 2, box.UpperLeftCorner.Y + lp_h);
+			driver->draw2DRectangle(0xa0000000, lp_box);
+			DrawShadowText(numFont, lp, lp_box, irr::core::recti(0, 1, 1, 0), out ? 0xffa0a0a0 : (unsigned int)mainGame->playerlpcolor, 0xff000000, true, true, nullptr);
+			// an LP change: the number by the player's picture while it counts down
+			if (lpcstring.size() && lpplayer == local)
+			{
+				int lw = (int)lpcFont->getDimension(lpcstring).Width, lh = (int)lpcFont->getDimension(lpcstring).Height;
+				int ly = side == 0 ? box.UpperLeftCorner.Y - lh - (int)(4 * yScale) : box.LowerRightCorner.Y + (int)(4 * yScale);
+				DrawShadowText(lpcFont, lpcstring, irr::core::recti(centre_x - lw / 2, ly, centre_x + lw / 2 + 4, ly + lh), Resize(0, 2, 2, 0), lpccolor, lpccolor | 0x00ffffff, true, false, 0);
+			}
+		}
+	}
+}
+// Bot Theater, three-a-side: the turn counter (as in five-a-side, without the team LP bars)
+void Game::DrawSixTurnCounter()
+{
+	irr::core::recti counter = Resize(FIVE_TURN_LEFT, FIVE_BAR_TOP, FIVE_TURN_LEFT + 56, FIVE_BAR_TOP + 40);
+	int mid = (counter.UpperLeftCorner.Y + counter.LowerRightCorner.Y) / 2;
+	driver->draw2DRectangle(irr::core::recti(counter.UpperLeftCorner.X, counter.UpperLeftCorner.Y, counter.LowerRightCorner.X, mid),
+		0x00000000, 0x00000000, 0xffffffff, 0xffffffff);
+	driver->draw2DRectangle(irr::core::recti(counter.UpperLeftCorner.X, mid, counter.LowerRightCorner.X, counter.LowerRightCorner.Y),
+		0xffffffff, 0xffffffff, 0x00000000, 0x00000000);
+	DrawShadowText(lpcFont, dataManager.GetNumString(dInfo.turn), Resize(FIVE_TURN_LEFT + 3, FIVE_BAR_TOP - 5, FIVE_TURN_LEFT + 55, FIVE_BAR_TOP + 30),
+		Resize(0, 0, 2, 0), mainGame->turncolor, 0x80000000, true, false, 0);
 }
 // A copy of a picture turned a quarter turn anticlockwise (its left end at the bottom), for the
 // upright LP bars. Null if the file can't be read.
@@ -1638,7 +1825,7 @@ void Game::DrawFiveBars()
 }
 void Game::DrawAvatars()
 {
-	if (dInfo.isFive)	// Bot Theater: five-a-side has its own portraits (DrawFivePortraits, under the cards)
+	if (dInfo.isFive || dInfo.isSix)	// Bot Theater: five-a-side and three-a-side have their own portraits (DrawFivePortraits, DrawSixPortraits)
 		return;
 	// Bot Theater: tag duels show all four duelists, each on the side of the screen where
 	// their half of the field is: the far team in the top row, the near team below it.
@@ -1720,7 +1907,7 @@ void Game::DrawAvatars()
 }
 void Game::DrawRanks()
 {
-	if (botTheater.TagPortraits() || dInfo.isFive)	// Bot Theater: no room for ranks beside tag or five-a-side portraits
+	if (botTheater.TagPortraits() || dInfo.isFive || dInfo.isSix)	// Bot Theater: no room for ranks beside tag or five-a-side portraits
 		return;
 	int trueIds[4];
 	bool isHostTeam = DuelClient::IsHostTeam();
@@ -1749,7 +1936,7 @@ void Game::DrawRanks()
 }
 void Game::DrawBorders()
 {
-	if (dInfo.isFive)	// Bot Theater: five-a-side portraits have no borders
+	if (dInfo.isFive || dInfo.isSix)	// Bot Theater: five-a-side (and three-a-side) portraits have no borders
 		return;
 	int trueIds[4];
 	bool isHostTeam = DuelClient::IsHostTeam();
@@ -2784,7 +2971,7 @@ void Game::DrawFiveSpeakers() {
 	std::vector<std::wstring> wrapped[2];
 	int need[2] = { 0, 0 };
 	for(int local = 0; local < 2; ++local) {
-		int side = LocalPlayer(local);
+		int side = FiveSideOfLocal(local);
 		up[local] = FiveBubbleUp(side, now, &alphas[local]);
 		if(!up[local])
 			continue;
@@ -2798,7 +2985,7 @@ void Game::DrawFiveSpeakers() {
 			room[local] = std::max(span / 2, span - need[1 - local]);
 	}
 	for(int local = 0; local < 2; ++local) {
-		int side = LocalPlayer(local);
+		int side = FiveSideOfLocal(local);
 		if(!up[local])
 			continue;
 		int alpha = alphas[local];

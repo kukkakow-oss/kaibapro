@@ -13,9 +13,14 @@ namespace ygo {
 // (seat 0 goes first, then clockwise), so there is no rock-paper-scissors. Each player
 // is sent the duel as they may see it; spectators see no hidden cards (except hands, when
 // Bot Theater's reveal_hands is on).
+// With six seats it hosts three-a-side (MODE_THREE, THREE_A_SIDE.md): seats 0-2 are the first
+// team's right, centre and left players, 3-5 the other team's, so turns go clockwise.
 class FourDuel: public DuelMode {
 public:
-	FourDuel();
+	static constexpr int MAX_SEATS = 6;
+	explicit FourDuel(int seats = 4);
+	const int nseats;	// 4, or 6 for three-a-side
+	bool Three() const { return nseats == 6; }
 	~FourDuel() override;
 	void Chat(DuelPlayer* dp, unsigned char* pdata, int len) override;
 	void JoinGame(DuelPlayer* dp, unsigned char* pdata, bool is_creater) override;
@@ -57,37 +62,42 @@ public:
 	//   then for each seat its team (players with the same number are teammates) and for each
 	//   seat its name-box colour (0 none, 1 red, 2 blue, 3 yellow), one byte each.
 	// (the last byte: 1 = Speed Square, SPEED_SQUARE.md)
+	// Three-a-side: the same with six seats (seat 0-5 or 0x10, then six of each), and the last byte 0.
 	static constexpr int START_MSG_SIZE = 3 + 4 + 4 * 4 + 4 * 2 * 2 + 4 + 4 + 1;
+	static constexpr int START_MSG_SIZE6 = 3 + 6 + 6 * 4 + 6 * 2 * 2 + 6 + 6 + 1;
 
 	// Bot Theater: the format of this duel (0 free-for-all, 1 2v2, 2 1v1v2, 3 1v3), each seat's
 	// team, name-box colour and starting LP (see PickTeams).
 	int format{ 0 };
 	bool speed_square{ false };	// Bot Theater: a free-for-all on the 7x7 Speed Square field (SPEED_SQUARE.md)
-	unsigned char team[4]{ 0, 1, 2, 3 };
-	unsigned char colour[4]{};
-	int start_lp[4]{};
+	unsigned char team[MAX_SEATS]{ 0, 1, 2, 3, 4, 5 };
+	unsigned char colour[MAX_SEATS]{};
+	int start_lp[MAX_SEATS]{};
 	template<typename Rng> void PickTeams(int wanted, int lp, Rng& rng);
 	// A tournament match: the format and teams the script asked for (by player name). False,
 	// with nothing changed, if they don't fit the players in the room.
 	template<typename Rng> bool SetTeams(int wanted, const std::vector<std::vector<std::wstring>>& teams, int lp, Rng& rng);
+	// Three-a-side: seat the six players (random teams, or the tournament's teams by name: each
+	// team's three in a random order, either team first), the centre players with twice the LP.
+	template<typename Rng> void SeatThree(const std::vector<std::vector<std::wstring>>* teams, int lp, Rng& rng);
 
 private:
-	static constexpr unsigned ALL_SEATS = 0xf;
-	static unsigned Seat(int player) { return (player >= 0 && player < 4) ? (1u << player) : 0u; }
-	static unsigned OtherSeats(int player) { return ALL_SEATS & ~Seat(player); }
+	unsigned AllSeats() const { return (1u << nseats) - 1; }
+	unsigned Seat(int player) const { return (player >= 0 && player < nseats) ? (1u << player) : 0u; }
+	unsigned OtherSeats(int player) const { return AllSeats() & ~Seat(player); }
 	// Sends a game message to the seats in the mask, and to the spectators if asked.
 	void Send(unsigned seats, bool spectators, const unsigned char* buf, int len);
-	void SendToAll(const unsigned char* buf, int len) { Send(ALL_SEATS, true, buf, len); }
+	void SendToAll(const unsigned char* buf, int len) { Send(AllSeats(), true, buf, len); }
 	void SendPacketToAll(unsigned char proto);
 	int WriteUpdateData(int player, int location, int flag, unsigned char* qbuf, int use_cache);
 	void UpdateWatchCount();
 
 protected:
-	DuelPlayer* players[4];	// by lobby position until the duel starts, then by seat
+	DuelPlayer* players[MAX_SEATS];	// by lobby position until the duel starts, then by seat
 	std::set<DuelPlayer*> observers;
-	bool ready[4];
-	Deck pdeck[4];
-	unsigned int deck_error[4];
+	bool ready[MAX_SEATS];
+	Deck pdeck[MAX_SEATS];
+	unsigned int deck_error[MAX_SEATS];
 	unsigned char last_response;
 	Replay last_replay;
 	// The duel pauses briefly after a player is knocked out, so the bots' lines about it reach

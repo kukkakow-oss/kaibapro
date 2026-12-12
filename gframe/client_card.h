@@ -47,6 +47,7 @@ public:
 	unsigned int link_marker{ 0 };
 	unsigned int reason{ 0 };
 	unsigned int select_seq{ 0 };
+	unsigned int pileTime{ 0 };	// Bot Theater, three-a-side: when it reached a GY or banished pile (for the team's shared pile's order)
 	unsigned char owner{ PLAYER_NONE };
 	unsigned char controler{ PLAYER_NONE };
 	unsigned char location{ 0 };

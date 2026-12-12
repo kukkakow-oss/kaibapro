@@ -16,6 +16,9 @@ namespace ygo {
 								// each seat's team and name-box colour, one byte each, then its LP)
 #define REPLAY_FIVE			0x80	// Bot Theater: a five-a-side duel (ten names and decks, in turn order:
 								// the first team's five, then the other's)
+#define REPLAY_SIX			0x100	// Bot Theater: a three-a-side duel (six names and decks, by seat: the
+								// first team's right, centre and left players, then the other's; after
+								// the duel options each seat's starting LP)
 
 // max size
 constexpr int MAX_REPLAY_SIZE = 0x20000;

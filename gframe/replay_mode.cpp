@@ -65,6 +65,7 @@ int ReplayMode::ReplayThread() {
 	mainGame->dInfo.isSingleMode = !!(rh.flag & REPLAY_SINGLE_MODE);
 	mainGame->dInfo.isFourPlayer = !!(rh.flag & REPLAY_FOUR_PLAYER);
 	mainGame->dInfo.isFive = !!(rh.flag & REPLAY_FIVE);	// Bot Theater: five-a-side
+	mainGame->dInfo.isSix = !!(rh.flag & REPLAY_SIX);	// Bot Theater: three-a-side
 	mainGame->dInfo.tag_player[0] = false;
 	mainGame->dInfo.tag_player[1] = false;
 	set_script_reader(DataManager::ScriptReaderEx);
@@ -80,7 +81,7 @@ int ReplayMode::ReplayThread() {
 		mainGame->ClearFourBubbles();
 		mainGame->gMutex.unlock();
 	}
-	if(mainGame->dInfo.isFive) {	// Bot Theater: each player's portrait, by name
+	if(mainGame->dInfo.isFive || mainGame->dInfo.isSix) {	// Bot Theater: each player's portrait, by name
 		mainGame->gMutex.lock();
 		botTheater.LoadFiveAvatars();
 		mainGame->ClearFiveBubbles();
@@ -204,6 +205,59 @@ bool ReplayMode::StartDuel() {
 			myswprintf(mainGame->dInfo.strLP[mainGame->LocalPlayer(p)], L"%d", seat_lp[p]);
 		}
 		for(int p = 0; p < 4; ++p) {
+			int main = cur_replay.ReadInt32();
+			for(int i = 0; i < main; ++i)
+				new_card(pduel, cur_replay.ReadInt32(), p, p, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE);
+			int extra = cur_replay.ReadInt32();
+			for(int i = 0; i < extra; ++i)
+				new_card(pduel, cur_replay.ReadInt32(), p, p, LOCATION_EXTRA, 0, POS_FACEDOWN_DEFENSE);
+			mainGame->dField.Initial(mainGame->LocalPlayer(p), main, extra);
+		}
+		start_duel(pduel, opt);
+		return true;
+	}
+	if(mainGame->dInfo.isSix) {
+		// Bot Theater: a three-a-side replay (REPLAY_SIX): six names and decks by seat (seats 0-2
+		// the first team's right, centre and left players, 3-5 the other team's), and after the
+		// duel options each seat's starting LP.
+		auto& d = mainGame->dInfo;
+		d.viewSeat = d.isReplaySwapped ? 3 : 0;	// (the Swap button shows the other team at the bottom)
+		for(int p = 0; p < 6; ++p)
+			cur_replay.ReadName(d.names4[p]);
+		for(int place = 0; place < 10; ++place) {
+			d.names5[place][0] = 0;
+			d.seat5[place] = 0xff;
+		}
+		for(int p = 0; p < 6; ++p) {
+			int place = (p / 3) * 5 + p % 3;
+			BufferIO::CopyWStr(d.names4[p], d.names5[place], 20);
+			d.seat5[place] = (unsigned char)p;
+			d.team4[p] = (unsigned char)(p / 3);
+		}
+		BufferIO::CopyWStr(d.names4[1], d.hostname, 20);
+		BufferIO::CopyWStr(d.names4[4], d.clientname, 20);
+		pduel = create_duel(rnd());
+		set_player_count(pduel, 6);
+		int start_lp = cur_replay.ReadInt32();
+		int start_hand = cur_replay.ReadInt32();
+		int draw_count = cur_replay.ReadInt32();
+		int opt = cur_replay.ReadInt32();
+		d.duel_rule = opt >> 16;
+		d.speedSquare = false;
+		d.start_lp = start_lp;
+		d.turn = 0;
+		d.turn_player4 = 0;
+		for(int p = 0; p < 6; ++p) {
+			int lp = cur_replay.ReadInt32();
+			set_player_team(pduel, p, p / 3);
+			set_player_info(pduel, p, lp, start_hand, draw_count);
+			int local = mainGame->LocalPlayer(p);
+			d.lp[local] = lp;
+			d.start_lp6[local] = lp;
+			d.playerOut[local] = false;
+			myswprintf(d.strLP[local], L"%d", lp);
+		}
+		for(int p = 0; p < 6; ++p) {
 			int main = cur_replay.ReadInt32();
 			for(int i = 0; i < main; ++i)
 				new_card(pduel, cur_replay.ReadInt32(), p, p, LOCATION_DECK, 0, POS_FACEDOWN_DEFENSE);
@@ -392,7 +446,7 @@ void ReplayMode::Restart(bool refresh) {
 		mainGame->dInfo.isStarted = true;
 		mainGame->dInfo.isFinished = false;
 	}
-	if (mainGame->dInfo.isReplaySwapped){
+	if (mainGame->dInfo.isReplaySwapped && !mainGame->dInfo.isSix){
 		std::swap(mainGame->dInfo.lp[0], mainGame->dInfo.lp[1]);
 		std::swap(mainGame->dInfo.strLP[0], mainGame->dInfo.strLP[1]);
 		std::swap(mainGame->dInfo.hostname, mainGame->dInfo.clientname);
@@ -997,8 +1051,8 @@ inline void ReplayMode::ReloadLocation(int player, int location, int flag, std::
 void ReplayMode::ReplayRefresh(int flag) {
 	std::vector<unsigned char> queryBuffer;
 	queryBuffer.resize(SIZE_QUERY_BUFFER);
-	if(mainGame->dInfo.isFourPlayer) {
-		for(int p = 0; p < 4; ++p) {
+	if(mainGame->dInfo.isMulti()) {
+		for(int p = 0; p < mainGame->dInfo.players(); ++p) {
 			ReloadLocation(p, LOCATION_MZONE, flag, queryBuffer);
 			ReloadLocation(p, LOCATION_SZONE, flag, queryBuffer);
 			ReloadLocation(p, LOCATION_HAND, flag, queryBuffer);
@@ -1038,8 +1092,8 @@ void ReplayMode::ReplayReload() {
 	std::vector<unsigned char> queryBuffer;
 	queryBuffer.resize(SIZE_QUERY_BUFFER);
 	unsigned int flag = 0xffdfff;
-	if(mainGame->dInfo.isFourPlayer) {
-		for(int p = 0; p < 4; ++p)
+	if(mainGame->dInfo.isMulti()) {
+		for(int p = 0; p < mainGame->dInfo.players(); ++p)
 			for(int location : { LOCATION_MZONE, LOCATION_SZONE, LOCATION_HAND, LOCATION_DECK, LOCATION_EXTRA, LOCATION_GRAVE, LOCATION_REMOVED })
 				ReloadLocation(p, location, flag, queryBuffer);
 		return;

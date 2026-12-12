@@ -348,6 +348,7 @@ public:
 #define MODE_TAG		0x2
 #define MODE_FOUR		0x3	// Bot Theater: four-player free-for-all
 #define MODE_FIVE		0x4	// Bot Theater: five-a-side (two teams of five, one column each)
+#define MODE_THREE		0x5	// Bot Theater: three-a-side (two teams of three, six players; THREE_A_SIDE.md)
 
 #define DUEL_STAGE_BEGIN		0
 #define DUEL_STAGE_FINGER		1

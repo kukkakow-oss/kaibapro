@@ -10,8 +10,8 @@
 
 namespace ygo {
 
-FourDuel::FourDuel() {
-	for(int i = 0; i < 4; ++i) {
+FourDuel::FourDuel(int seats) : nseats(seats == 6 ? 6 : 4) {
+	for(int i = 0; i < MAX_SEATS; ++i) {
 		players[i] = nullptr;
 		ready[i] = false;
 		deck_error[i] = 0;
@@ -27,7 +27,7 @@ FourDuel::~FourDuel() {
 
 void FourDuel::Send(unsigned seats, bool spectators, const unsigned char* buf, int len) {
 	NetServer::SendBufferToPlayer(nullptr, STOC_GAME_MSG, (void*)buf, len);	// fills the send buffer only
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		if(seats & (1u << i))
 			NetServer::ReSendToPlayer(players[i]);
 	if(spectators)
@@ -36,7 +36,7 @@ void FourDuel::Send(unsigned seats, bool spectators, const unsigned char* buf, i
 }
 void FourDuel::SendPacketToAll(unsigned char proto) {
 	NetServer::SendPacketToPlayer(nullptr, proto);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		NetServer::ReSendToPlayer(players[i]);
 	for(auto dp : observers)
 		NetServer::ReSendToPlayer(dp);
@@ -45,7 +45,7 @@ void FourDuel::UpdateWatchCount() {
 	STOC_HS_WatchChange scwc;
 	scwc.watch_count = (unsigned short)observers.size();
 	NetServer::SendPacketToPlayer(nullptr, STOC_HS_WATCH_CHANGE, scwc);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		NetServer::ReSendToPlayer(players[i]);
 	for(auto dp : observers)
 		NetServer::ReSendToPlayer(dp);
@@ -59,7 +59,7 @@ void FourDuel::Chat(DuelPlayer* dp, unsigned char* pdata, int len) {
 	if (!scc_size)
 		return;
 	NetServer::SendBufferToPlayer(nullptr, STOC_CHAT, scc, scc_size);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		NetServer::ReSendToPlayer(players[i]);
 	for(auto pit = observers.begin(); pit != observers.end(); ++pit)
 		NetServer::ReSendToPlayer(*pit);
@@ -97,20 +97,24 @@ void FourDuel::JoinGame(DuelPlayer* dp, unsigned char* pdata, bool is_creater) {
 		}
 	}
 	dp->game = this;
-	if(!players[0] && !players[1] && !players[2] && !players[3] && observers.size() == 0)
+	bool empty = observers.empty();
+	for(int i = 0; i < nseats; ++i)
+		if(players[i])
+			empty = false;
+	if(empty)
 		host_player = dp;
 	STOC_JoinGame scjg;
 	scjg.info = host_info;
 	STOC_TypeChange sctc;
 	sctc.type = (host_player == dp) ? 0x10 : 0;
 	int pos = 0;
-	while(pos < 4 && players[pos])
+	while(pos < nseats && players[pos])
 		++pos;
-	if(pos < 4) {
+	if(pos < nseats) {
 		STOC_HS_PlayerEnter scpe;
 		BufferIO::CopyCharArray(dp->name, scpe.name);
 		scpe.pos = pos;
-		for(int i = 0; i < 4; ++i)
+		for(int i = 0; i < nseats; ++i)
 			if(players[i])
 				NetServer::SendPacketToPlayer(players[i], STOC_HS_PLAYER_ENTER, scpe);
 		for(auto pit = observers.begin(); pit != observers.end(); ++pit)
@@ -126,7 +130,7 @@ void FourDuel::JoinGame(DuelPlayer* dp, unsigned char* pdata, bool is_creater) {
 	}
 	NetServer::SendPacketToPlayer(dp, STOC_JOIN_GAME, scjg);
 	NetServer::SendPacketToPlayer(dp, STOC_TYPE_CHANGE, sctc);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		if(players[i]) {
 			STOC_HS_PlayerEnter scpe;
 			BufferIO::CopyCharArray(players[i]->name, scpe.name);
@@ -159,7 +163,7 @@ void FourDuel::LeaveGame(DuelPlayer* dp) {
 			players[dp->type] = nullptr;
 			ready[dp->type] = false;
 			scpc.status = (dp->type << 4) | PLAYERCHANGE_LEAVE;
-			for(int i = 0; i < 4; ++i)
+			for(int i = 0; i < nseats; ++i)
 				if(players[i])
 					NetServer::SendPacketToPlayer(players[i], STOC_HS_PLAYER_CHANGE, scpc);
 			for(auto pit = observers.begin(); pit != observers.end(); ++pit)
@@ -169,13 +173,17 @@ void FourDuel::LeaveGame(DuelPlayer* dp) {
 			EndDuel();
 			DuelEndProc();
 		}
-		if(dp->type < 4 && players[dp->type] == dp)
+		if(dp->type < nseats && players[dp->type] == dp)
 			players[dp->type] = nullptr;
 		NetServer::DisconnectPlayer(dp);
 	}
 }
 void FourDuel::ToDuelist(DuelPlayer* dp) {
-	if(players[0] && players[1] && players[2] && players[3])
+	bool full = true;
+	for(int i = 0; i < nseats; ++i)
+		if(!players[i])
+			full = false;
+	if(full)
 		return;
 	if(dp->type == NETPLAYER_TYPE_OBSERVER) {
 		observers.erase(dp);
@@ -189,7 +197,7 @@ void FourDuel::ToDuelist(DuelPlayer* dp) {
 		scpe.pos = pos;
 		STOC_HS_WatchChange scwc;
 		scwc.watch_count = (unsigned short)observers.size();
-		for(int i = 0; i < 4; ++i)
+		for(int i = 0; i < nseats; ++i)
 			if(players[i]) {
 				NetServer::SendPacketToPlayer(players[i], STOC_HS_PLAYER_ENTER, scpe);
 				NetServer::SendPacketToPlayer(players[i], STOC_HS_WATCH_CHANGE, scwc);
@@ -204,12 +212,12 @@ void FourDuel::ToDuelist(DuelPlayer* dp) {
 	} else {
 		if(ready[dp->type])
 			return;
-		unsigned char dptype = (dp->type + 1) % 4;
+		unsigned char dptype = (dp->type + 1) % nseats;
 		while(players[dptype])
-			dptype = (dptype + 1) % 4;
+			dptype = (dptype + 1) % nseats;
 		STOC_HS_PlayerChange scpc;
 		scpc.status = (dp->type << 4) | dptype;
-		for(int i = 0; i < 4; ++i)
+		for(int i = 0; i < nseats; ++i)
 			if(players[i])
 				NetServer::SendPacketToPlayer(players[i], STOC_HS_PLAYER_CHANGE, scpc);
 		for(auto pit = observers.begin(); pit != observers.end(); ++pit)
@@ -225,11 +233,11 @@ void FourDuel::ToDuelist(DuelPlayer* dp) {
 	}
 }
 void FourDuel::ToObserver(DuelPlayer* dp) {
-	if(dp->type > 3)
+	if(dp->type >= nseats)
 		return;
 	STOC_HS_PlayerChange scpc;
 	scpc.status = (dp->type << 4) | PLAYERCHANGE_OBSERVE;
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		if(players[i])
 			NetServer::SendPacketToPlayer(players[i], STOC_HS_PLAYER_CHANGE, scpc);
 	for(auto pit = observers.begin(); pit != observers.end(); ++pit)
@@ -243,7 +251,7 @@ void FourDuel::ToObserver(DuelPlayer* dp) {
 	NetServer::SendPacketToPlayer(dp, STOC_TYPE_CHANGE, sctc);
 }
 void FourDuel::PlayerReady(DuelPlayer* dp, bool is_ready) {
-	if(dp->type > 3 || ready[dp->type] == is_ready)
+	if(dp->type >= nseats || ready[dp->type] == is_ready)
 		return;
 	if(is_ready) {
 		unsigned int deckerror = 0;
@@ -268,19 +276,19 @@ void FourDuel::PlayerReady(DuelPlayer* dp, bool is_ready) {
 	ready[dp->type] = is_ready;
 	STOC_HS_PlayerChange scpc;
 	scpc.status = (dp->type << 4) | (is_ready ? PLAYERCHANGE_READY : PLAYERCHANGE_NOTREADY);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		if(players[i])
 			NetServer::SendPacketToPlayer(players[i], STOC_HS_PLAYER_CHANGE, scpc);
 	for(auto pit = observers.begin(); pit != observers.end(); ++pit)
 		NetServer::SendPacketToPlayer(*pit, STOC_HS_PLAYER_CHANGE, scpc);
 }
 void FourDuel::PlayerKick(DuelPlayer* dp, unsigned char pos) {
-	if(pos > 3 || dp != host_player || dp == players[pos] || !players[pos])
+	if(pos >= nseats || dp != host_player || dp == players[pos] || !players[pos])
 		return;
 	LeaveGame(players[pos]);
 }
 void FourDuel::UpdateDeck(DuelPlayer* dp, unsigned char* pdata, int len) {
-	if(dp->type > 3 || ready[dp->type])
+	if(dp->type >= nseats || ready[dp->type])
 		return;
 	if (len < 8 || len > (int)sizeof(CTOS_DeckData))
 		return;
@@ -402,11 +410,11 @@ void FourDuel::PickTeams(int wanted, int lp, Rng& rng) {
 void FourDuel::StartDuel(DuelPlayer* dp) {
 	if(dp != host_player)
 		return;
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		if(!players[i] || !ready[i])
 			return;
 	NetServer::StopListen();
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		NetServer::SendPacketToPlayer(players[i], STOC_DUEL_START);
 	for(auto oit = observers.begin(); oit != observers.end(); ++oit) {
 		(*oit)->state = CTOS_LEAVE_GAME;
@@ -414,56 +422,107 @@ void FourDuel::StartDuel(DuelPlayer* dp) {
 	}
 	duel_stage = DUEL_STAGE_DUELING;
 
-	// Seat the four players in a random order round the table: seat 0 goes first.
+	// Seat the players in a random order round the table: seat 0 goes first.
 	std::random_device rd;
 	unsigned int seed = rd();
 	mt19937 rnd((uint_fast32_t)seed);
 	auto duel_seed = rnd.rand();	// first, as the replay viewer starts the engine with it
 	std::mt19937 seat_rng(rd());
-	unsigned char lobby_pos[4] = { 0, 1, 2, 3 };
-	std::shuffle(lobby_pos, lobby_pos + 4, seat_rng);
-	DuelPlayer* lobby_players[4];
-	Deck lobby_decks[4];
-	for(int i = 0; i < 4; ++i) {
+	unsigned char lobby_pos[MAX_SEATS] = { 0, 1, 2, 3, 4, 5 };
+	std::shuffle(lobby_pos, lobby_pos + nseats, seat_rng);
+	DuelPlayer* lobby_players[MAX_SEATS];
+	Deck lobby_decks[MAX_SEATS];
+	for(int i = 0; i < nseats; ++i) {
 		lobby_players[i] = players[i];
 		lobby_decks[i] = pdeck[i];
 	}
-	for(int seat = 0; seat < 4; ++seat) {
-		players[seat] = lobby_players[lobby_pos[seat]];
-		pdeck[seat] = lobby_decks[lobby_pos[seat]];
-		players[seat]->type = seat;
-		players[seat]->state = 0xff;
-	}
+	auto seat_players = [&]() {
+		for(int seat = 0; seat < nseats; ++seat) {
+			players[seat] = lobby_players[lobby_pos[seat]];
+			pdeck[seat] = lobby_decks[lobby_pos[seat]];
+			players[seat]->type = seat;
+			players[seat]->state = 0xff;
+		}
+	};
+	seat_players();
 
 	// A tournament match comes with its format and teams; anything else is picked at random.
 	int tour_format = 0;
 	std::vector<std::vector<std::wstring>> tour_teams;
-	// Speed Square is a free-for-all on its own field (its tournaments are free-for-all ones)
-	speed_square = (botTheater.FfaFormat() == 4);
-	if(!botTheater.TournamentTeams(tour_format, tour_teams) || !SetTeams(tour_format, tour_teams, host_info.start_lp, seat_rng))
-		PickTeams(speed_square ? 0 : botTheater.FfaFormat(), host_info.start_lp, seat_rng);
-	if(speed_square && format != 0)
-		PickTeams(0, host_info.start_lp, seat_rng);
+	if(Three()) {
+		// three-a-side: a tournament match keeps its teams together (by name)
+		bool tour = botTheater.TournamentTeams(tour_format, tour_teams) && tour_teams.size() == 2
+			&& tour_teams[0].size() == 3 && tour_teams[1].size() == 3;
+		if(tour) {
+			// each team's three in a random order, either team first
+			int first = (int)(seat_rng() & 1);
+			int order[MAX_SEATS];
+			bool ok = true;
+			for(int t = 0; t < 2 && ok; ++t) {
+				const auto& names = tour_teams[first ^ t];
+				int idx[3] = { 0, 1, 2 };
+				std::shuffle(idx, idx + 3, seat_rng);
+				for(int k = 0; k < 3 && ok; ++k) {
+					int found = -1;
+					for(int i = 0; i < nseats && found < 0; ++i) {
+						std::wstring name;
+						for(int c = 0; c < 20 && lobby_players[i]->name[c]; ++c)
+							name += (wchar_t)lobby_players[i]->name[c];
+						if(name.substr(0, 19) == names[idx[k]].substr(0, 19)) {
+							bool used = false;
+							for(int s = 0; s < t * 3 + k; ++s)
+								used = used || order[s] == i;
+							if(!used)
+								found = i;
+						}
+					}
+					if(found < 0)
+						ok = false;
+					else
+						order[t * 3 + k] = found;
+				}
+			}
+			if(ok) {
+				for(int seat = 0; seat < nseats; ++seat)
+					lobby_pos[seat] = (unsigned char)order[seat];
+				seat_players();
+			}
+		}
+		format = 0;
+		speed_square = false;
+		for(int seat = 0; seat < nseats; ++seat) {
+			team[seat] = (unsigned char)(seat / 3);
+			colour[seat] = 0;
+			start_lp[seat] = (seat % 3 == 1) ? host_info.start_lp * 2 : host_info.start_lp;	// the centre player has twice the LP
+		}
+	} else {
+		// Speed Square is a free-for-all on its own field (its tournaments are free-for-all ones)
+		speed_square = (botTheater.FfaFormat() == 4);
+		if(!botTheater.TournamentTeams(tour_format, tour_teams) || !SetTeams(tour_format, tour_teams, host_info.start_lp, seat_rng))
+			PickTeams(speed_square ? 0 : botTheater.FfaFormat(), host_info.start_lp, seat_rng);
+		if(speed_square && format != 0)
+			PickTeams(0, host_info.start_lp, seat_rng);
+	}
 
 	ReplayHeader rh;
 	rh.id = 0x31707279;
 	rh.version = PRO_VERSION;
-	rh.flag = REPLAY_UNIFORM | REPLAY_FOUR_PLAYER | (format ? REPLAY_TEAMS : 0);
+	rh.flag = REPLAY_UNIFORM | (Three() ? REPLAY_SIX : REPLAY_FOUR_PLAYER | (format ? REPLAY_TEAMS : 0));
 	rh.seed = seed;
 	rh.start_time = (unsigned int)std::time(nullptr);
 	last_replay.BeginRecord();
 	last_replay.WriteHeader(rh);
-	for(int seat = 0; seat < 4; ++seat)
+	for(int seat = 0; seat < nseats; ++seat)
 		last_replay.WriteData(players[seat]->name, 40, false);
 	if(!host_info.no_shuffle_deck)
-		for(int seat = 0; seat < 4; ++seat)
+		for(int seat = 0; seat < nseats; ++seat)
 			rnd.shuffle_vector(pdeck[seat].main);
 	set_script_reader(DataManager::ScriptReaderEx);
 	set_card_reader(DataManager::CardReader);
 	set_message_handler(FourDuel::MessageHandler);
 	pduel = create_duel(duel_seed);
-	set_player_count(pduel, 4);
-	for(int seat = 0; seat < 4; ++seat) {
+	set_player_count(pduel, nseats);
+	for(int seat = 0; seat < nseats; ++seat) {
 		set_player_team(pduel, seat, team[seat]);
 		set_player_info(pduel, seat, start_lp[seat], host_info.start_hand, host_info.draw_count);
 	}
@@ -474,14 +533,19 @@ void FourDuel::StartDuel(DuelPlayer* dp) {
 		opt |= DUEL_SOLO_HANDICAP;	// 1v3: the player on their own draws and Normal Summons once more
 	if(speed_square)
 		opt |= DUEL_SPEED_SQUARE;
+	if(Three())
+		opt |= DUEL_THREE_A_SIDE;
 	last_replay.WriteInt32(host_info.start_lp, false);
 	last_replay.WriteInt32(host_info.start_hand, false);
 	last_replay.WriteInt32(host_info.draw_count, false);
 	last_replay.WriteInt32(opt, false);
-	if(format) {
+	if(Three()) {
+		for(int seat = 0; seat < nseats; ++seat)
+			last_replay.WriteInt32(start_lp[seat], false);	// REPLAY_SIX: each seat's starting LP
+	} else if(format) {
 		last_replay.WriteData(team, 4, false);
 		last_replay.WriteData(colour, 4, false);
-		for(int seat = 0; seat < 4; ++seat)
+		for(int seat = 0; seat < nseats; ++seat)
 			last_replay.WriteInt32(start_lp[seat], false);
 	}
 	last_replay.Flush();
@@ -492,38 +556,39 @@ void FourDuel::StartDuel(DuelPlayer* dp) {
 			last_replay.WriteInt32((*cit)->first, false);
 		}
 	};
-	for(int seat = 0; seat < 4; ++seat) {
+	for(int seat = 0; seat < nseats; ++seat) {
 		load(pdeck[seat].main, seat, LOCATION_DECK);
 		load(pdeck[seat].extra, seat, LOCATION_EXTRA);
 	}
 	last_replay.Flush();
 
-	unsigned char startbuf[START_MSG_SIZE]{};
+	const int start_size = Three() ? START_MSG_SIZE6 : START_MSG_SIZE;
+	unsigned char startbuf[START_MSG_SIZE6]{};
 	auto pbuf = startbuf;
 	BufferIO::WriteInt8(pbuf, MSG_START);
 	BufferIO::WriteInt8(pbuf, 0);
 	BufferIO::WriteInt8(pbuf, host_info.duel_rule);
-	for(int seat = 0; seat < 4; ++seat)
+	for(int seat = 0; seat < nseats; ++seat)
 		BufferIO::WriteInt8(pbuf, lobby_pos[seat]);
-	for(int seat = 0; seat < 4; ++seat)
+	for(int seat = 0; seat < nseats; ++seat)
 		BufferIO::WriteInt32(pbuf, start_lp[seat]);
-	for(int seat = 0; seat < 4; ++seat) {
+	for(int seat = 0; seat < nseats; ++seat) {
 		BufferIO::WriteInt16(pbuf, query_field_count(pduel, seat, LOCATION_DECK));
 		BufferIO::WriteInt16(pbuf, query_field_count(pduel, seat, LOCATION_EXTRA));
 	}
-	for(int seat = 0; seat < 4; ++seat)
+	for(int seat = 0; seat < nseats; ++seat)
 		BufferIO::WriteInt8(pbuf, team[seat]);
-	for(int seat = 0; seat < 4; ++seat)
+	for(int seat = 0; seat < nseats; ++seat)
 		BufferIO::WriteInt8(pbuf, colour[seat]);
 	BufferIO::WriteInt8(pbuf, speed_square ? 1 : 0);
-	for(int seat = 0; seat < 4; ++seat) {
+	for(int seat = 0; seat < nseats; ++seat) {
 		startbuf[1] = seat;
-		NetServer::SendBufferToPlayer(players[seat], STOC_GAME_MSG, startbuf, START_MSG_SIZE);
+		NetServer::SendBufferToPlayer(players[seat], STOC_GAME_MSG, startbuf, start_size);
 	}
 	startbuf[1] = 0x10;
 	for(auto oit = observers.begin(); oit != observers.end(); ++oit)
-		NetServer::SendBufferToPlayer(*oit, STOC_GAME_MSG, startbuf, START_MSG_SIZE);
-	for(int seat = 0; seat < 4; ++seat)
+		NetServer::SendBufferToPlayer(*oit, STOC_GAME_MSG, startbuf, start_size);
+	for(int seat = 0; seat < nseats; ++seat)
 		RefreshExtra(seat);
 	start_duel(pduel, opt);
 	Process();
@@ -829,7 +894,7 @@ int FourDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 			count = BufferIO::ReadUInt8(pbuf);
 			pbuf += count * 8;
 			SendToAll(offset, pbuf - offset);
-			for(int p = 0; p < 4; ++p) {
+			for(int p = 0; p < nseats; ++p) {
 				if(loc == LOCATION_MZONE)
 					RefreshMzone(p, 0x181fff, 0);
 				else
@@ -913,7 +978,7 @@ int FourDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 		case MSG_SPSUMMONED:
 		case MSG_FLIPSUMMONED: {
 			SendToAll(offset, pbuf - offset);
-			for(int p = 0; p < 4; ++p) {
+			for(int p = 0; p < nseats; ++p) {
 				RefreshMzone(p);
 				RefreshSzone(p);
 			}
@@ -1032,7 +1097,7 @@ int FourDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 		case MSG_DAMAGE_STEP_START:
 		case MSG_DAMAGE_STEP_END: {
 			SendToAll(offset, pbuf - offset);
-			for(int p = 0; p < 4; ++p)
+			for(int p = 0; p < nseats; ++p)
 				RefreshMzone(p);
 			break;
 		}
@@ -1103,7 +1168,7 @@ int FourDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 	return 0;
 }
 void FourDuel::GetResponse(DuelPlayer* dp, unsigned char* pdata, unsigned int len) {
-	if(dp->type > 3 || dp->type != last_response || pause_pending || end_pending)
+	if(dp->type >= nseats || dp->type != last_response || pause_pending || end_pending)
 		return;
 	unsigned char resb[SIZE_RETURN_VALUE]{};
 	if (len > SIZE_RETURN_VALUE)
@@ -1124,7 +1189,7 @@ void FourDuel::EndDuel() {
 	std::memcpy(replaybuf.data() + sizeof(ReplayHeader), last_replay.comp_data, last_replay.comp_size);
 	if(replaybuf.size() <= MAX_DATA_SIZE) {	// too big for one packet: no replay
 		NetServer::SendBufferToPlayer(nullptr, STOC_REPLAY, replaybuf.data(), replaybuf.size());
-		for(int i = 0; i < 4; ++i)
+		for(int i = 0; i < nseats; ++i)
 			NetServer::ReSendToPlayer(players[i]);
 		for(auto oit = observers.begin(); oit != observers.end(); ++oit)
 			NetServer::ReSendToPlayer(*oit);
@@ -1137,7 +1202,7 @@ void FourDuel::WaitforResponse(int seat) {
 	last_response = seat;
 	unsigned char msg = MSG_WAITING;
 	NetServer::SendPacketToPlayer(nullptr, STOC_GAME_MSG, msg);
-	for(int i = 0; i < 4; ++i)
+	for(int i = 0; i < nseats; ++i)
 		if(i != seat)
 			NetServer::ReSendToPlayer(players[i]);
 	if(players[seat])
@@ -1200,14 +1265,14 @@ void FourDuel::RefreshExtra(int player, int flag, int use_cache) {
 	Send(Seat(player), false, query_buffer.data(), len + 3);
 }
 void FourDuel::RefreshField() {
-	for(int p = 0; p < 4; ++p) {
+	for(int p = 0; p < nseats; ++p) {
 		RefreshMzone(p);
 		RefreshSzone(p);
 		RefreshHand(p);
 	}
 }
 void FourDuel::RefreshSingle(int player, int location, int sequence, int flag) {
-	if(player < 0 || player > 3)
+	if(player < 0 || player >= nseats)
 		return;
 	flag |= (QUERY_CODE | QUERY_POSITION);
 	unsigned char query_buffer[0x1000];

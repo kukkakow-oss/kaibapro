@@ -37,6 +37,7 @@ void DuelInfo::Clear() {
 	isFourPlayer = false;
 	speedSquare = false;
 	isFive = false;
+	isSix = false;
 	for(int i = 0; i < 10; ++i) {
 		names5[i][0] = 0;
 		seat5[i] = 0xff;
@@ -44,7 +45,7 @@ void DuelInfo::Clear() {
 	member5[0] = member5[1] = 0;
 	ownPlace5 = -1;
 	viewSeat = 0;
-	for(int i = 0; i < 4; ++i) {
+	for(int i = 0; i < 6; ++i) {
 		names4[i][0] = 0;
 		playerOut[i] = false;
 		team4[i] = (unsigned char)i;
@@ -52,6 +53,7 @@ void DuelInfo::Clear() {
 		turn_player4 = 0;
 		lp[i] = 0;
 		strLP[i][0] = 0;
+		start_lp6[i] = 0;
 	}
 	start_lp = 0;
 	duel_rule = 0;
@@ -326,6 +328,7 @@ bool Game::Initialize() {
 	cbMatchMode->addItem(L"4-player: 1v3");
 	cbMatchMode->addItem(L"4-player: Speed Square");
 	cbMatchMode->addItem(L"Five-a-side (10 players)");
+	cbMatchMode->addItem(L"3 a side (6 players)");	// MODE_THREE
 	env->addStaticText(dataManager.GetSysString(1237), irr::core::rect<irr::s32>(20, 120, 320, 140), false, false, wCreateHost);
 	myswprintf(strbuf, L"%d", 180);
 	ebTimeLimit = env->addEditBox(strbuf, irr::core::rect<irr::s32>(140, 115, 220, 140), true, wCreateHost);
@@ -1080,7 +1083,7 @@ void Game::MainLoop() {
 			yScale = window_size.Height / 640.0;
 			OnResize();
 		}
-		bool five_view = dInfo.isFive && !dInfo.isFourPlayer;
+		bool five_view = (dInfo.isFive || dInfo.isSix) && !dInfo.isFourPlayer;	// (three-a-side: five-a-side's layout)
 		if(dInfo.isFourPlayer != four_camera || five_view != five_camera || (four_camera && four_view_size != window_size)
 				|| (four_camera && dInfo.speedSquare != square_camera)) {
 			// Bot Theater: four-player duels are seen from straight above the centre of the cross;
@@ -1117,7 +1120,7 @@ void Game::MainLoop() {
 			}
 			camera->setViewMatrixAffector(m);
 		}
-		bool five_panel = dInfo.isFive && !dInfo.isFourPlayer && dInfo.isStarted && !is_building;
+		bool five_panel = (dInfo.isFive || dInfo.isSix) && !dInfo.isFourPlayer && dInfo.isStarted && !is_building;
 		if(five_panel != fivePanel) {	// Bot Theater: five-a-side's narrower card text panel, on or off
 			gMutex.lock();
 			fivePanel = five_panel;
@@ -1149,7 +1152,9 @@ void Game::MainLoop() {
 				DrawMisc4();
 			} else {
 				DrawBackGround();
-				if(fivePanel)
+				if(fivePanel && dInfo.isSix)
+					DrawSixPortraits();	// Bot Theater, three-a-side: under the cards
+				else if(fivePanel)
 					DrawFivePortraits();	// Bot Theater: under the cards, so the hands cover them
 				DrawCards();
 				DrawMisc();
@@ -1847,7 +1852,7 @@ void Game::ShowCardInfo(int code, bool resize) {
 	InitStaticText(stText, tsize.getWidth(), tsize.getHeight(), guiFont, showingtext);
 }
 void Game::ClearCardInfo(int player) {
-	imgCard->setImage(imageManager.tCover[player]);
+	imgCard->setImage(imageManager.tCover[(player >= 0 && player < 4) ? player : (ClientField::Side(player) & 1)]);
 	showingcode = 0;
 	stName->setText(L"");
 	stInfo->setText(L"");
@@ -2007,6 +2012,8 @@ void Game::CloseDuelWindow() {
 int Game::LocalPlayer(int player) const {
 	if(dInfo.isFourPlayer)	// four players: seats clockwise from the one shown at the bottom
 		return (player >= 0 && player < 4) ? (player - dInfo.viewSeat + 4) % 4 : player;
+	if(dInfo.isSix)	// three-a-side: the viewer's team at the bottom, each player keeping their place in it
+		return (player >= 0 && player < 6) ? (player + 6 - 3 * (dInfo.viewSeat / 3)) % 6 : player;
 	int pid = player ? 1 : 0;
 	return dInfo.isFirst ? pid : 1 - pid;
 }
