@@ -70,9 +70,10 @@ extern "C" DECL_DLLEXPORT intptr_t create_duel(uint_fast32_t seed) {
 }
 extern "C" DECL_DLLEXPORT void set_player_count(intptr_t pduel, int32_t count) {
 	duel* pd = (duel*)pduel;
-	if(count == 2 || count == MAX_PLAYERS)
+	// 2, 4 or 6 (Bot Theater's three-a-side, with DUEL_THREE_A_SIDE)
+	if(count == 2 || count == 4 || count == MAX_PLAYERS)
 		pd->game_field->player_count = (uint8_t)count;
-	if(count == MAX_PLAYERS)
+	if(count > 2)
 		pd->lua->four_player_helpers();
 }
 // Four players: put a player on a team (players with the same team number are teammates).

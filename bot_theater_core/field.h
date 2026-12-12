@@ -278,7 +278,7 @@ struct processor {
 	chain_limit_list chain_limit_p;
 	uint8_t chain_solving{ FALSE };
 	uint8_t conti_solving{ FALSE };
-	uint8_t win_player{ 5 };
+	uint8_t win_player{ WIN_UNSET };
 	uint8_t win_reason{ 0 };
 	uint8_t re_adjust{ FALSE };
 	effect* reason_effect{ nullptr };
@@ -408,6 +408,26 @@ public:
 	// Zones 0 and 4, for Pendulum Scales only), each corner shared with a neighbour. See
 	// SPEED_SQUARE.md.
 	bool speed_square() const { return player_count == 4 && (core.duel_options & DUEL_SPEED_SQUARE); }
+	// Three-a-side (DUEL_THREE_A_SIDE, six players): two teams of three on a two-player field.
+	// Seats 0-2 are the near team, 3-5 the far team, each team's right, centre and left player
+	// in that order, so turns go clockwise round the table. The right player has Main Monster
+	// Zones 3-4, the right Extra Monster Zone (6) and Spell/Trap Zones 2-4 (4 is the right
+	// Pendulum Zone); the centre player Monster and Spell/Trap Zones 1-3; the left player
+	// Monster Zones 0-1, the left Extra Monster Zone (5) and Spell/Trap Zones 0-2 (0 is the left
+	// Pendulum Zone). The middle zones are shared by teammates, the Extra Monster Zones with the
+	// player across the field, and the Field Zone by the whole team. See THREE_A_SIDE.md.
+	bool three_a_side() const { return player_count == 6; }	// (the only six-player format; the host also sets DUEL_THREE_A_SIDE)
+	static int32_t trio_role(uint8_t playerid) { return playerid % 3; }	// 0 right, 1 centre, 2 left
+	static uint8_t trio_opposite(uint8_t playerid) { return (uint8_t)(5 - playerid); }	// the player straight across
+	// Three-a-side: the zones playerid has, as zone flags (Monster Zones bits 0-6, Spell/Trap Zones
+	// and the Field Zone bits 8-13).
+	static uint32_t trio_zones(uint8_t playerid);
+	// Three-a-side: the team's Pendulum Zone i (0 the left player's Spell/Trap Zone 0, 1 the right
+	// player's Spell/Trap Zone 4): the Pendulum Scale there, if any.
+	card* trio_scale(uint8_t playerid, int32_t i) const;
+	// Three-a-side: a direct attack on q is possible only while q's three Monster Zones are empty,
+	// whoever's monsters are in them.
+	bool trio_zones_empty(uint8_t q, card* attacker) const;
 	// The other players' names for the same zone (Monster Zones and Spell/Trap Zones, on the
 	// four-player grid): how many were written.
 	int32_t zone_aliases(uint8_t playerid, uint8_t location, uint8_t sequence, uint8_t* players, uint8_t* sequences) const;
@@ -416,7 +436,7 @@ public:
 	card* alias_card(uint8_t playerid, uint8_t location, uint8_t sequence) const;
 	// Speed Square: playerid's Spell/Trap Zones that can't take a card (0 and 4 are for
 	// Pendulum Scales only), as bits 0-4.
-	uint32_t speed_square_szone_blocked(uint8_t playerid) const;
+	uint32_t speed_square_szone_blocked(uint8_t playerid) const;	// (three-a-side: the zones playerid lacks or a teammate is using)
 	// Speed Square: the opponents a monster in this Monster Zone of playerid may attack (bits by
 	// player): zone 1 the player on the left, 2 the one across, 3 the one on the right, the
 	// Extra Monster Zones anyone.
@@ -430,7 +450,7 @@ public:
 	// Teams (four players): players with the same number are on one team; teammates aren't
 	// opponents. Everyone is on a team of their own (a free-for-all) unless set_player_team
 	// says otherwise.
-	uint8_t player_team[PLAYER_SLOTS]{ 0, 1, 2, 3, 4, 5, 6, 7 };
+	uint8_t player_team[PLAYER_SLOTS]{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 
 	static int32_t field_used_count[32];
 	explicit field(duel* pd);
@@ -443,12 +463,30 @@ public:
 	// Four players: the view for a call into Lua whose first parameter is peffect.
 	script_view view_for_effect(effect* peffect, int32_t self_param, int32_t opp_param, card* opp_card) const;
 	mutable bool view_touched{ false };
+	// Three-a-side: a script looked at an opponent's hand, Deck or Extra Deck while the current
+	// view was focused (see effect::is_activateable_trials: such an effect's opponent is the
+	// player straight across).
+	mutable bool private_touched{ false };
+	void note_private_access(int32_t playerid) const;
 	uint8_t effect_view_player(effect* peffect) const;
 	// "playerid's opponent" while a script runs: the other player of the current view.
 	uint8_t script_opponent(uint8_t playerid) const;	// the effect's player, even when its handler is gone	// a script looked at "the opponent" (see effect::is_activateable)
 	// Script-facing ranges: like range_players, but in a focused view "the opponent" is one player
 	// unless both sides are asked for (the whole field).
-	int32_t scope_players(uint8_t self, bool both_sides, uint8_t* out) const;
+	// piles: three-a-side, for location ranges: the other players come after those two, for the
+	// zones a team shares (see scope_range).
+	int32_t scope_players(uint8_t self, bool both_sides, uint8_t* out, bool piles = false) const;
+	// The player `self` is paired with in a focused view, for a one-sided range (PLAYER_NONE if none).
+	uint8_t scope_partner(uint8_t self, bool both_sides) const;
+	// side_range for a script-facing location range over scope_players(..., true): in a
+	// three-a-side duel "your opponent's" GY, banished cards and Field Zone are the chosen
+	// opponent's whole team's.
+	uint32_t scope_range(uint8_t self, uint8_t q, uint32_t s, uint32_t o) const;
+	// Three-a-side: a card in a GY or banished (a pile its team shares) counts as controlled by
+	// every member of that team; who scripts are told controls it (the view's own player or
+	// opponent if one of that team), and whether playerid does.
+	uint8_t pile_controler(card* pcard) const;
+	bool pile_is_controler(card* pcard, uint8_t playerid) const;
 	// Four players: the opponents a new chain link may name as "your opponent", in turn order.
 	int32_t chain_opponents(const chain& ch, uint8_t* out) const;
 	// A player number as written in a message to the game.
@@ -474,6 +512,7 @@ public:
 	// that applies to player q's cards. A teammate's cards are covered only by what both parts
 	// cover (an effect on all monsters on the field includes them; one on "your opponent's"
 	// monsters doesn't). side_range for location masks, side_flag for yes/no ranges.
+	// (Three-a-side: a teammate's GY, banished cards and Field Zone count as your own.)
 	uint32_t side_range(uint8_t self, uint8_t q, uint32_t s, uint32_t o) const;
 	uint8_t side_flag(uint8_t self, uint8_t q, uint8_t s, uint8_t o) const;
 	// The player and zone that share Extra Monster Zone `sequence` (5 or 6) of `playerid`, if any.

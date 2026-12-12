@@ -303,18 +303,21 @@ int32_t effect::is_activateable_trials(uint8_t playerid, const tevent& e, int32_
 	uint8_t saved_player = pfield->core.trial_player;
 	uint8_t saved_opponent = pfield->core.trial_opponent;
 	bool saved_touched = pfield->view_touched;
+	bool saved_private = pfield->private_touched;
 	uint8_t order[MAX_PLAYERS];
 	int32_t count = pfield->range_opponents(playerid, order);	// teammates are never "your opponent"
 	uint8_t mask = 0;
-	bool touched = false;
+	bool touched = false, private_touched = false;
 	for(int32_t k = 1; k < count; ++k) {
 		pfield->core.trial_effect = this;
 		pfield->core.trial_player = playerid;
 		pfield->core.trial_opponent = order[k];
 		pfield->view_touched = false;
+		pfield->private_touched = false;
 		if(is_activateable_once(playerid, e, neglect_cond, neglect_cost, neglect_target, neglect_loc, neglect_faceup))
 			mask |= (uint8_t)(0x1U << order[k]);
 		touched = touched || pfield->view_touched;
+		private_touched = private_touched || pfield->private_touched;
 		if(!touched && k == 1)
 			break;	// the checks never looked at the opponent: the same answer for everyone
 	}
@@ -322,10 +325,28 @@ int32_t effect::is_activateable_trials(uint8_t playerid, const tevent& e, int32_
 		for(int32_t k = 1; k < count; ++k)
 			mask |= (uint8_t)(0x1U << order[k]);
 	}
+	if(pfield->three_a_side()) {
+		// Three-a-side: an effect that looks at an opponent's hand, Deck or Extra Deck has the player
+		// straight across as its opponent (unless they are out of the duel). So does one whose
+		// categories say it discards, mills or draws (CATEGORY_HANDES, _DECKDES, _DRAW), if it can be
+		// used on them (it may well be about its own player's hand or Deck).
+		uint8_t across = field::trio_opposite(playerid);
+		uint8_t bit = (uint8_t)(0x1U << across);
+		if(pfield->is_in_duel(across) && pfield->is_opponent(playerid, across)) {
+			if(private_touched) {
+				mask &= bit;
+				touched = true;
+			} else if((category & (0x40 | 0x80 | 0x10000)) && (mask & bit)) {
+				mask = bit;
+				touched = true;
+			}
+		}
+	}
 	pfield->core.trial_effect = saved_effect;
 	pfield->core.trial_player = saved_player;
 	pfield->core.trial_opponent = saved_opponent;
 	pfield->view_touched = saved_touched || touched;
+	pfield->private_touched = saved_private;
 	// Remember the opponents only from a check that ran the cost and target (one that skipped
 	// them says little about who can be "the opponent").
 	if(!neglect_cost && !neglect_target) {

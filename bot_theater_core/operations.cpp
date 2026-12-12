@@ -4510,6 +4510,8 @@ int32_t field::move_to_field(uint16_t step, card* target, uint32_t enable, uint3
 			return TRUE;
 		if(location == LOCATION_SZONE && zone == 0x1U << 5 && (target->data.type & TYPE_FIELD) && (target->data.type & TYPE_SPELL)) {
 			card* pcard = get_field_card(playerid, LOCATION_SZONE, 5);
+			if(!pcard && three_a_side())
+				pcard = alias_card(playerid, LOCATION_SZONE, 5);	// three-a-side: a teammate's Field Spell is replaced too
 			if(pcard) {
 				if(core.duel_rule >= 3)
 					send_to(pcard, 0, REASON_RULE, pcard->current.controler, PLAYER_NONE, LOCATION_GRAVE, 0, 0);

@@ -764,7 +764,7 @@ int32_t scriptlib::card_get_controler(lua_State *L) {
 	check_param_count(L, 1);
 	check_param(L, PARAM_TYPE_CARD, 1);
 	card* pcard = *(card**) lua_touserdata(L, 1);
-	push_player(L, pcard->current.controler);
+	push_player(L, pcard->pduel->game_field->pile_controler(pcard));	// (three-a-side: a team's GY and banished cards are every member's)
 	return 1;
 }
 int32_t scriptlib::card_get_previous_controler(lua_State *L) {
@@ -2647,7 +2647,7 @@ int32_t scriptlib::card_is_controler(lua_State *L) {
 	check_param(L, PARAM_TYPE_CARD, 1);
 	card* pcard = *(card**) lua_touserdata(L, 1);
 	uint32_t con = get_player(L, 2);
-	if(pcard->current.controler == con)
+	if(pcard->current.controler == con || (is_player(con) && pcard->pduel->game_field->pile_is_controler(pcard, (uint8_t)con)))
 		lua_pushboolean(L, 1);
 	else
 		lua_pushboolean(L, 0);

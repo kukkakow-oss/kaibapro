@@ -2707,7 +2707,7 @@ int32_t field::process_battle_command(uint16_t step) {
 				else if(n > 1) {
 					core.select_options.clear();
 					for(int32_t i = 0; i < n; ++i)
-						core.select_options.push_back(DESC_ATTACK_PLAYER_DIRECTLY + cand[i]);
+						core.select_options.push_back((player_count == 6 ? DESC_ATTACK_PLAYER_DIRECTLY6 : DESC_ATTACK_PLAYER_DIRECTLY) + cand[i]);
 					add_process(PROCESSOR_SELECT_OPTION, 0, 0, 0, infos.turn_player, 0);
 					core.units.begin()->step = 49;
 				}
@@ -4066,7 +4066,7 @@ int32_t field::add_chain(uint16_t step) {
 			if(n > 1) {
 				core.select_options.clear();
 				for(int32_t i = 0; i < n; ++i)
-					core.select_options.push_back(DESC_CHOOSE_OPPONENT + cand[i]);
+					core.select_options.push_back((player_count == 6 ? DESC_CHOOSE_OPPONENT6 : DESC_CHOOSE_OPPONENT) + cand[i]);
 				pduel->write_buffer8(MSG_HINT);
 				pduel->write_buffer8(HINT_SELECTMSG);
 				pduel->write_player(clit.triggering_player);
@@ -4266,7 +4266,7 @@ int32_t field::add_chain(uint16_t step) {
 			else if(!ok && n > 1) {
 				core.select_options.clear();
 				for(int32_t i = 0; i < n; ++i)
-					core.select_options.push_back(DESC_CHOOSE_OPPONENT + cand[i]);
+					core.select_options.push_back((player_count == 6 ? DESC_CHOOSE_OPPONENT6 : DESC_CHOOSE_OPPONENT) + cand[i]);
 				pduel->write_buffer8(MSG_HINT);
 				pduel->write_buffer8(HINT_SELECTMSG);
 				pduel->write_player(clit.triggering_player);
@@ -4967,7 +4967,7 @@ int32_t field::adjust_step(uint16_t step) {
 				core.re_adjust = TRUE;
 			return FALSE;
 		}
-		uint32_t winp = 5, rea = 1;
+		uint32_t winp = WIN_UNSET, rea = 1;
 		if(player[0].lp <= 0 && player[1].lp > 0) {
 			winp = 1;
 			rea = 1;
@@ -4992,18 +4992,18 @@ int32_t field::adjust_step(uint16_t step) {
 			winp = PLAYER_NONE;
 			rea = 2;
 		}
-		if(winp != 5) {
+		if(winp != WIN_UNSET) {
 			pduel->write_buffer8(MSG_WIN);
 			pduel->write_player(winp);
 			pduel->write_buffer8(rea);
 			core.overdraw[0] = core.overdraw[1] = FALSE;
-			core.win_player = 5;
+			core.win_player = WIN_UNSET;
 			core.win_reason = 0;
-		} else if(core.win_player != 5) {
+		} else if(core.win_player != WIN_UNSET) {
 			pduel->write_buffer8(MSG_WIN);
 			pduel->write_player(core.win_player);
 			pduel->write_buffer8(core.win_reason);
-			core.win_player = 5;
+			core.win_player = WIN_UNSET;
 			core.win_reason = 0;
 			core.overdraw[0] = core.overdraw[1] = FALSE;
 		}

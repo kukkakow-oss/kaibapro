@@ -13,7 +13,7 @@
 typedef unsigned char byte;
 
 inline bool check_playerid(int32_t playerid) {
-	return playerid >= 0 && playerid < 4;	// MAX_PLAYERS (Bot Theater: up to four players)
+	return playerid >= 0 && playerid < 6;	// MAX_PLAYERS (Bot Theater: up to six players)
 }
 
 #define MATCH_ALL(x,y) (((x)&(y))==(y))
@@ -349,6 +349,9 @@ inline bool check_playerid(int32_t playerid) {
 // and the hint shown with them.
 #define DESC_CHOOSE_OPPONENT		1694
 #define DESC_CHOOSE_OPPONENT_HINT	1698
+// Six players (three-a-side): the same, N = 0-5.
+#define DESC_ATTACK_PLAYER_DIRECTLY6	1700
+#define DESC_CHOOSE_OPPONENT6			1706
 // Four players: in a one-off effect, a third player (neither the effect's player nor its chosen
 // opponent) is seen by scripts as SCRIPT_PLAYER_OTHER + that player's number.
 #define SCRIPT_PLAYER_OTHER	4
@@ -408,14 +411,15 @@ inline bool check_playerid(int32_t playerid) {
 #define OPCODE_ISATTRIBUTE		0x40000104
 
 //Player
-// Four-player work: players are 0-3 inside the engine, so "no player" and "all players" use
-// values above that. Scripts still see 2 and 3 (field::to_script_player), and two-player
-// duels still send 2 and 3 in messages (field::message_player).
-#define MAX_PLAYERS		4
-#define PLAYER_NONE		4	//
-#define PLAYER_ALL		6	//
-#define PLAYER_SELFDES	5	//
-#define PLAYER_SLOTS	8	// size of per-player arrays: the players and the special values
+// Four- and six-player work: players are 0-5 inside the engine, so "no player" and "all
+// players" use values above that. Scripts still see 2 and 3 (field::to_script_player); two-player
+// duels still send 2 and 3 in messages and four-player duels 4 and 6 (field::message_player).
+#define MAX_PLAYERS		6
+#define PLAYER_NONE		8	//
+#define PLAYER_ALL		10	//
+#define PLAYER_SELFDES	9	//
+#define PLAYER_SLOTS	12	// size of per-player arrays: the players and the special values
+#define WIN_UNSET		0xff	// core.win_player while no card has won the duel outright
 #define SCRIPT_PLAYER_NONE	2
 #define SCRIPT_PLAYER_ALL	3
 // A real player (not PLAYER_NONE/PLAYER_ALL).
@@ -450,6 +454,7 @@ inline bool is_player(int32_t playerid) {
 #define DUEL_FIVE_A_SIDE		0x2000	// Bot Theater: teams of five (with DUEL_TAG_MODE and DUEL_SPLIT_ZONES): one column each, five turns a side
 #define DUEL_SOLO_HANDICAP		0x1000	// Bot Theater: four players, 1v3: the player on their own draws 1 more card in their Draw Phase and may Normal Summon/Set 1 more time a turn
 #define DUEL_SPEED_SQUARE		0x200	// Bot Theater: four players on a 7x7 square, 3 Main Monster Zones each (see SPEED_SQUARE.md)
+#define DUEL_THREE_A_SIDE		0x400	// Bot Theater: six players, two teams of three on one two-player field (see THREE_A_SIDE.md)
 #define FIVE_A_SIDE_MEMBERS		5
 
 //Activity

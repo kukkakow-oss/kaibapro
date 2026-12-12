@@ -155,12 +155,13 @@ void interpreter::four_player_helpers() {
 		"	return mg\n"
 		"end\n"
 	// Speed Square: Pendulum Zones are shared corners, so the left Pendulum Scale that hosts a
-	// player's Pendulum Summon may be one a neighbour placed. The player using the procedure is
-	// the script's own player (0), not the card's controller (the engine sets the view to them);
-	// otherwise the same as procedure.lua's PendCondition.
+	// player's Pendulum Summon may be one a neighbour placed (three-a-side: a teammate's, since a
+	// team's two scales are every member's). The player using the procedure is the script's own
+	// player (0), not the card's controller (the engine sets the view to them); otherwise the same
+	// as procedure.lua's PendCondition.
 		"local four_player_PendCondition=Auxiliary.PendCondition\n"
 		"function Auxiliary.PendCondition(e,c,og)\n"
-		"	if c==nil or not Duel.IsSpeedSquare() then return four_player_PendCondition(e,c,og) end\n"
+		"	if c==nil or not (Duel.IsSpeedSquare() or Duel.IsThreeASide()) then return four_player_PendCondition(e,c,og) end\n"
 		"	local tp=0\n"
 		"	local eset={Duel.IsPlayerAffectedByEffect(tp,EFFECT_EXTRA_PENDULUM_SUMMON)}\n"
 		"	if Auxiliary.PendulumChecklist&(0x1<<tp)~=0 and #eset==0 then return false end\n"

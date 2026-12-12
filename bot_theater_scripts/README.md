@@ -7,7 +7,7 @@ folder, so these copies are used instead of TDOANE's, and TDOANE updates don't u
 Deleting the zip goes back to TDOANE's scripts.
 
 The zip also holds `bot_theater_strings.conf`, the game's texts for choices that only come up in
-four-player duels ("Attack Player 3 directly" and so on).
+four- and six-player duels ("Attack Player 3 directly" and so on).
 
 To rebuild the zip after changing a file here (from this folder):
 `zip -r bot_theater_fixes.zip script bot_theater_strings.conf`

@@ -984,6 +984,7 @@ int32_t scriptlib::duel_get_chain_material(lua_State *L) {
 int32_t scriptlib::duel_confirm_decktop(lua_State *L) {
 	check_param_count(L, 2);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	if(!is_player(playerid))
 		return 0;
 	uint32_t count = (uint32_t)lua_tointeger(L, 2);
@@ -1020,6 +1021,7 @@ int32_t scriptlib::duel_confirm_decktop(lua_State *L) {
 int32_t scriptlib::duel_confirm_extratop(lua_State *L) {
 	check_param_count(L, 2);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	if(!is_player(playerid))
 		return 0;
 	uint32_t count = (uint32_t)lua_tointeger(L, 2);
@@ -1249,7 +1251,7 @@ int32_t scriptlib::duel_win(lua_State *L) {
 	if(!is_player(playerid) && playerid != PLAYER_NONE)
 		return 0;
 	duel* pduel = interpreter::get_duel_info(L);
-	if(pduel->game_field->core.win_player == 5) {
+	if(pduel->game_field->core.win_player == WIN_UNSET) {
 		pduel->game_field->core.win_player = playerid;
 		pduel->game_field->core.win_reason = reason;
 	}
@@ -1469,6 +1471,7 @@ int32_t scriptlib::duel_discard_deck(lua_State *L) {
 	check_action_permission(L);
 	check_param_count(L, 3);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	uint32_t count = (uint32_t)lua_tointeger(L, 2);
 	uint32_t reason = (uint32_t)lua_tointeger(L, 3);
 	duel* pduel = interpreter::get_duel_info(L);
@@ -2211,6 +2214,8 @@ int32_t scriptlib::duel_get_field_card(lua_State *L) {
 	if(!is_player(playerid))
 		return 0;
 	duel* pduel = interpreter::get_duel_info(L);
+	if(location & (LOCATION_DECK | LOCATION_HAND | LOCATION_EXTRA))
+		pduel->game_field->note_private_access(playerid);	// three-a-side: an opponent's hand or Deck
 	card* pcard = pduel->game_field->get_field_card(playerid, location, sequence);
 	if(!pcard || pcard->get_status(STATUS_SUMMONING | STATUS_SPSUMMON_STEP))
 		return 0;
@@ -2558,6 +2563,15 @@ int32_t scriptlib::duel_is_speed_square(lua_State *L) {
 	lua_pushboolean(L, pduel->game_field->speed_square());
 	return 1;
 }
+/**
+ * \brief Duel.IsThreeASide (Bot Theater): whether this is a three-a-side duel (six players).
+ * \return boolean
+ */
+int32_t scriptlib::duel_is_three_a_side(lua_State *L) {
+	duel* pduel = interpreter::get_duel_info(L);
+	lua_pushboolean(L, pduel->game_field->three_a_side());
+	return 1;
+}
 int32_t scriptlib::duel_get_shared_corner_group(lua_State *L) {
 	check_param_count(L, 1);
 	int32_t playerid = get_player(L, 1);
@@ -2605,6 +2619,7 @@ int32_t scriptlib::duel_get_field_group_count(lua_State *L) {
 int32_t scriptlib::duel_get_decktop_group(lua_State *L) {
 	check_param_count(L, 2);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	uint32_t count = (uint32_t)lua_tointeger(L, 2);
 	duel* pduel = interpreter::get_duel_info(L);
 	group* pgroup = pduel->new_group();
@@ -2622,6 +2637,7 @@ int32_t scriptlib::duel_get_decktop_group(lua_State *L) {
 int32_t scriptlib::duel_get_extratop_group(lua_State *L) {
 	check_param_count(L, 2);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	uint32_t count = (uint32_t)lua_tointeger(L, 2);
 	duel* pduel = interpreter::get_duel_info(L);
 	group* pgroup = pduel->new_group();
@@ -4369,6 +4385,7 @@ int32_t scriptlib::duel_is_player_affected_by_effect(lua_State *L) {
 int32_t scriptlib::duel_is_player_can_draw(lua_State * L) {
 	check_param_count(L, 1);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	if(!is_player(playerid)) {
 		lua_pushboolean(L, 0);
 		return 1;
@@ -4386,6 +4403,7 @@ int32_t scriptlib::duel_is_player_can_draw(lua_State * L) {
 int32_t scriptlib::duel_is_player_can_discard_deck(lua_State * L) {
 	check_param_count(L, 2);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	int32_t count = (int32_t)lua_tointeger(L, 2);
 	if(!is_player(playerid)) {
 		lua_pushboolean(L, 0);
@@ -4398,6 +4416,7 @@ int32_t scriptlib::duel_is_player_can_discard_deck(lua_State * L) {
 int32_t scriptlib::duel_is_player_can_discard_deck_as_cost(lua_State * L) {
 	check_param_count(L, 2);
 	int32_t playerid = get_player(L, 1);
+	interpreter::get_duel_info(L)->game_field->note_private_access(playerid);	// three-a-side: an opponent's Deck
 	int32_t count = (int32_t)lua_tointeger(L, 2);
 	if(!is_player(playerid)) {
 		lua_pushboolean(L, 0);
@@ -5035,6 +5054,7 @@ static const struct luaL_Reg duellib[] = {
 	{ "GetFieldGroup", scriptlib::duel_get_field_group },
 	{ "GetSharedCornerGroup", scriptlib::duel_get_shared_corner_group },
 	{ "IsSpeedSquare", scriptlib::duel_is_speed_square },
+	{ "IsThreeASide", scriptlib::duel_is_three_a_side },
 	{ "GetFieldGroupCount", scriptlib::duel_get_field_group_count },
 	{ "GetDecktopGroup", scriptlib::duel_get_decktop_group },
 	{ "GetExtraTopGroup", scriptlib::duel_get_extratop_group },

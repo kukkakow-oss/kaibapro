@@ -272,17 +272,21 @@ public:
 		++res.turns;
 		actions_this_turn = attacks_this_turn = chains_this_turn = 0;
 	}
-	void player_out(int p) { if (p >= 0 && p < 4) in_duel[p] = false; }
+	void player_out(int p) { if (p >= 0 && p < 6) in_duel[p] = false; }
 	TeamSetup teams;
 	bool has_teams = false;
-	bool opponents(int p, int q) const { return p != q && p >= 0 && p < 4 && q >= 0 && q < 4 && teams.team[p] != teams.team[q]; }
+	bool opponents(int p, int q) const {
+		if (three)
+			return p != q && p >= 0 && p < 6 && q >= 0 && q < 6 && p / 3 != q / 3;
+		return p != q && p >= 0 && p < 4 && q >= 0 && q < 4 && teams.team[p] != teams.team[q];
+	}
 	void team_bug(const char* what) {
 		std::string tag = std::string(" TEAMBUG:") + what;
 		if (team_errors.find(tag) == std::string::npos)
 			team_errors += tag;
 	}
 	std::string team_errors;
-	bool choosing_attack_target[4]{};
+	bool choosing_attack_target[6]{};
 	bool declaring_attack = false;	// the last battle command was an attack, not yet declared
 	// Five-a-side (a deck line with ten decks: team 0 is decks 1-5, team 1 decks 6-10, each in
 	// turn order): the member playing for each team, the first team, the attacker's column, and
@@ -299,6 +303,97 @@ public:
 			five_errors += tag;
 	}
 	static int zone_col(int loc, int seq) { return (loc == 0x04 && seq >= 5) ? (seq == 5 ? 1 : 3) : seq; }
+	// Three-a-side (a deck line with six decks: seats 0-2 the near team's right, centre and left
+	// players, 3-5 the far team's; THREE_A_SIDE.md): rule checks (THREEBUG:...): turn order, no
+	// attack before everyone has had a turn, attacks only by the turn player's monsters, direct
+	// attacks only on an opponent whose three Monster Zones are empty, no card in a zone its
+	// controller doesn't have, never two cards in one place, no teammate's monster offered as a
+	// Tribute, the duel over only when a team is out (a team whose centre player is out is out).
+	bool three = false;
+	bool attack_chosen = false;	// the last battle command was an attack, not yet seen in MSG_ATTACK (target choices may come between)
+	int three_attack_checks = 0, three_field_checks = 0, three_tribute_checks = 0, three_direct = 0;
+	int three_across = 0, three_private = 0;
+	int three_pend[3]{};	// Pendulum Summons by the right, centre and left players	// chain links with deck/hand categories: aimed at the player across, all
+	std::string three_errors;
+	void three_bug(const char* what) {
+		std::string tag = std::string(" THREEBUG:") + what;
+		if (three_errors.find(tag) == std::string::npos)
+			three_errors += tag;
+	}
+	std::string three_note() const {
+		return " three a" + std::to_string(three_attack_checks) + " d" + std::to_string(three_direct) + " f" + std::to_string(three_field_checks)
+			+ " t" + std::to_string(three_tribute_checks) + " x" + std::to_string(three_across) + "/" + std::to_string(three_private)
+			+ " p" + std::to_string(three_pend[0]) + "/" + std::to_string(three_pend[1]) + "/" + std::to_string(three_pend[2]) + three_errors;
+	}
+	static uint32_t three_zones(int p) {	// zone flags: Monster Zones bits 0-6, Spell/Trap Zones bits 8-13
+		static const uint32_t z[3] = { 0x58 | (0x3cu << 8), 0x0e | (0x2eu << 8), 0x23 | (0x27u << 8) };
+		return z[p % 3];
+	}
+	// the cells of the field (written as each player's names for them, independently of the engine)
+	struct Cell { int n; int p[3]; int loc; int seq[3]; };
+	std::vector<Cell> three_cells() const {
+		std::vector<Cell> cells;
+		for (int b = 0; b < 6; b += 3) {
+			int R = b, C = b + 1, L = b + 2, otherR = 3 - b, otherL = 5 - b;
+			cells.push_back({ 1, { L }, 0x04, { 0 } });
+			cells.push_back({ 2, { L, C }, 0x04, { 1, 1 } });
+			cells.push_back({ 1, { C }, 0x04, { 2 } });
+			cells.push_back({ 2, { C, R }, 0x04, { 3, 3 } });
+			cells.push_back({ 1, { R }, 0x04, { 4 } });
+			cells.push_back({ 1, { L }, 0x08, { 0 } });
+			cells.push_back({ 2, { L, C }, 0x08, { 1, 1 } });
+			cells.push_back({ 3, { L, C, R }, 0x08, { 2, 2, 2 } });
+			cells.push_back({ 2, { C, R }, 0x08, { 3, 3 } });
+			cells.push_back({ 1, { R }, 0x08, { 4 } });
+			cells.push_back({ 3, { L, C, R }, 0x08, { 5, 5, 5 } });
+			if (b == 0) {	// the Extra Monster Zones: each team's left one is the other's right one
+				cells.push_back({ 2, { L, otherR }, 0x04, { 5, 6 } });
+				cells.push_back({ 2, { R, otherL }, 0x04, { 6, 5 } });
+			}
+		}
+		return cells;
+	}
+	// q's three Monster Zones hold no monster (an attacker's target for a direct attack)
+	bool three_open(int q) const {
+		field* f = ((duel*)pd)->game_field;
+		for (const Cell& c : three_cells()) {
+			if (c.loc != 0x04)
+				continue;
+			bool mine = false;
+			for (int i = 0; i < c.n; ++i)
+				if (c.p[i] == q)
+					mine = true;
+			if (!mine)
+				continue;
+			for (int i = 0; i < c.n; ++i) {
+				card* m = f->player[c.p[i]].list_mzone[c.seq[i]];
+				if (m && !m->is_affected_by_effect(EFFECT_IGNORE_BATTLE_TARGET))	// (some monsters don't stop direct attacks)
+					return false;
+			}
+		}
+		return true;
+	}
+	void three_check_field() {
+		field* f = ((duel*)pd)->game_field;
+		++three_field_checks;
+		for (int p = 0; p < 6; ++p) {
+			uint32_t have = three_zones(p);
+			for (int s = 0; s < 7; ++s)
+				if (f->player[p].list_mzone[s] && !(have & (1u << s)))
+					three_bug("monster-zone-missing");
+			for (int s = 0; s < 8; ++s)
+				if (f->player[p].list_szone[s] && !(have & (0x100u << s)))
+					three_bug("szone-missing");
+		}
+		for (const Cell& c : three_cells()) {
+			int cards = 0;
+			for (int i = 0; i < c.n; ++i)
+				if ((c.loc == 0x04 ? f->player[c.p[i]].list_mzone : f->player[c.p[i]].list_szone)[c.seq[i]])
+					++cards;
+			if (cards > 1)
+				three_bug(c.loc == 0x04 ? "two-monsters-one-zone" : "two-cards-one-szone");
+		}
+	}
 	// Speed Square (-speed): rule checks (SSBUG:...): attacks only on the players the attacker's
 	// zone faces; no card in Monster Zones 0 or 4; only Pendulum Scales in Spell/Trap Zones 0
 	// and 4; never two cards in one place.
@@ -364,7 +459,7 @@ private:
 	DuelResult res;
 
 	int players = 2;
-	bool in_duel[4] = { true, true, true, true };
+	bool in_duel[6] = { true, true, true, true, true, true };
 	int turn_player = 0;
 	int actions_this_turn = 0;
 	// 1v3 (DUEL_SOLO_HANDICAP): the seat on their own (-1 if none), the phase, whether this turn's
@@ -390,7 +485,7 @@ private:
 	// The opponent half of a zone choice: the other player (four players: the next one still in).
 	int next_in_duel(int p) {
 		if (players == 2) return 1 - p;
-		for (int k = 1; k < 4; ++k) if (in_duel[(p + k) % 4]) return (p + k) % 4;
+		for (int k = 1; k < players; ++k) if (in_duel[(p + k) % players]) return (p + k) % players;
 		return p;
 	}
 	bool chance(double p) { return std::uniform_real_distribution<double>(0, 1)(rng) < p; }
@@ -463,17 +558,20 @@ void Duel::log(const char* fmt, ...) {
 }
 
 DuelResult Duel::run() {
-	// A deck line with four decks is a four-player duel.
+	// A deck line with four decks is a four-player duel (six: three-a-side).
 	players = decks.size() >= 4 ? 4 : 2;
 	five = decks.size() >= 10;
 	if (five)
 		players = 2;
+	three = decks.size() == 6;
+	if (three)
+		players = 6;
 	has_teams = players == 4 && !g_opt.teams.empty();
 	if (has_teams) {
 		std::mt19937 trng(seed ^ 0x7ea5u);
 		teams = pick_teams(trng, team_format(g_opt.teams), g_opt.start_lp);
 	}
-	recording = !g_opt.replay_dir.empty() && !five;	// no five-a-side replays from here yet
+	recording = !g_opt.replay_dir.empty() && !five && !three;	// no five-a-side or three-a-side replays from here yet
 	if (recording) {
 		// The game's replay mode starts the engine with std::mt19937(header seed)(), like its host.
 		struct {
@@ -494,19 +592,28 @@ DuelResult Duel::run() {
 		pd = create_duel(std::mt19937(seed)());
 	} else
 		pd = create_duel(seed);
-	if (players == 4)
-		set_player_count(pd, 4);
+	if (players > 2)
+		set_player_count(pd, players);
 	if (has_teams)
 		for (int p = 0; p < 4; ++p)
 			set_player_team(pd, p, teams.team[p]);
-	for (int p = 0; p < players; ++p)
-		set_player_info(pd, p, has_teams ? teams.lp[p] : g_opt.start_lp, g_opt.start_hand, g_opt.draw_count);
+	if (three)
+		for (int p = 0; p < 6; ++p)
+			set_player_team(pd, p, p / 3);
+	for (int p = 0; p < players; ++p) {
+		int lp = has_teams ? teams.lp[p] : g_opt.start_lp;
+		if (three && p % 3 == 1)
+			lp *= 2;	// three-a-side: the centre player has twice the LP
+		set_player_info(pd, p, lp, g_opt.start_hand, g_opt.draw_count);
+	}
 	uint32_t options = ((uint32_t)g_opt.rule << 16) | g_opt.duel_flags;
 	speed = g_opt.speed && players == 4;
 	if (speed)
 		options |= 0x200;	// DUEL_SPEED_SQUARE
 	if (five)
 		options |= 0x20 | 0x4000 | 0x2000;	// DUEL_TAG_MODE | DUEL_SPLIT_ZONES | DUEL_FIVE_A_SIDE
+	if (three)
+		options |= 0x400;	// DUEL_THREE_A_SIDE
 	if (has_teams && teams.format == 3) {
 		options |= 0x1000;	// DUEL_SOLO_HANDICAP
 		for (int p = 0; p < 4; ++p) {
@@ -579,6 +686,8 @@ DuelResult Duel::run() {
 			int st = analyze(buf, len);
 			if (speed)
 				ss_check_field();
+			if (three)
+				three_check_field();
 			if (st != 0)
 				break;
 		}
@@ -593,6 +702,8 @@ DuelResult Duel::run() {
 				res.note += " five a" + std::to_string(five_attack_checks) + " p" + std::to_string(five_place_checks) + five_errors;
 			if (speed)
 				res.note += ss_note();
+			if (three)
+				res.note += three_note();
 			break;
 		}
 		if (res.responses > g_opt.max_responses) {
@@ -631,7 +742,7 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		}
 		case MSG_HINT: {
 			int ht = r.u8(); int hp = r.u8(); uint32_t hd = r.u32();
-			if (ht == 3 && hp >= 0 && hp < 4)	// HINT_SELECTMSG
+			if (ht == 3 && hp >= 0 && hp < 6)	// HINT_SELECTMSG
 				choosing_attack_target[hp] = (hd == 549);
 			break;
 		}
@@ -646,6 +757,18 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 				res.note = "out:" + res.out_order;
 			if (speed)
 				res.note += ss_note();
+			if (three) {
+				// everyone still in is on the winner's team, and a team without its centre player is out
+				if (res.win_reason <= 3 && res.winner < 6) {
+					for (int p = 0; p < 6; ++p)
+						if (in_duel[p] && opponents(res.winner, p))
+							three_bug("win");
+				}
+				for (int c = 1; c < 6; c += 3)
+					if (!in_duel[c] && (in_duel[c - 1] || in_duel[c + 1]))
+						three_bug("centre-out");
+				res.note += three_note();
+			}
 			if (has_teams) {
 				// everyone still in must be on the winner's team (a card win, such as Exodia,
 				// can end it early, so opponents may be left then)
@@ -674,8 +797,10 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		case MSG_PLAYER_OUT: {
 			int p = r.u8();
 			int reason = r.u8();
-			if (p >= 0 && p < 4)
+			if (p >= 0 && p < 6)
 				in_duel[p] = false;
+			if (three && reason == 3 && p >= 0 && p < 6 && in_duel[p / 3 * 3 + 1])
+				three_bug("team-out-with-centre-in");
 			res.out_order += std::to_string(p);
 			log("OUT player %d reason %d\n", p, reason);
 			break;
@@ -703,11 +828,11 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 				if (sp >= 0 && sp < 2)
 					choosing_attack_target[sp] = false;
 			}
-			if (has_teams) {
+			if (has_teams || three) {
 				// choosing an attack target: only opponents' monsters
 				Reader o{start + 1, msgbuf + len};
 				int sp = o.u8();
-				if (sp >= 0 && sp < 4 && choosing_attack_target[sp] && declaring_attack && sp == turn_player) {
+				if (sp >= 0 && sp < 6 && choosing_attack_target[sp] && declaring_attack && sp == turn_player) {
 					o.skip(3);
 					int c = o.u8();
 					for (int i = 0; i < c && !o.bad; ++i) {
@@ -718,7 +843,7 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 							team_bug("attack-choice");
 					}
 				}
-				if (sp >= 0 && sp < 4)
+				if (sp >= 0 && sp < 6)
 					choosing_attack_target[sp] = false;
 			}
 			declaring_attack = false;
@@ -735,8 +860,59 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 						team_bug("opponent-choice");
 				}
 			}
+			if (three) {
+				// six players: "attack Player N directly" (1700-1705) only an open opponent,
+				// "Player N is the opponent" (1706-1711) never a teammate
+				Reader o{start + 1, msgbuf + len};
+				int sp = o.u8();
+				int c = o.u8();
+				field* f = ((duel*)pd)->game_field;
+				bool anyone = f->core.attack_player || (f->core.attacker && f->core.attacker->is_affected_by_effect(EFFECT_DIRECT_ATTACK));
+				for (int i = 0; i < c && !o.bad; ++i) {
+					uint32_t desc = o.u32();
+					if (desc >= 1690 && desc <= 1699)
+						three_bug("four-player-option");
+					if (anyone)
+						continue;	// may attack any opponent directly
+					if (desc >= 1700 && desc <= 1711 && !opponents(sp, (int)((desc - 1700) % 6)))
+						three_bug("opponent-choice");
+					if (desc >= 1700 && desc <= 1705 && !three_open((int)(desc - 1700))) {
+						log("direct-choice-not-open: player %d offered %u\n", sp, desc);
+						three_bug("direct-choice-not-open");
+					}
+				}
+			}
 			// fall through
 		case MSG_SELECT_TRIBUTE:
+			if (three && type == MSG_SELECT_TRIBUTE) {
+				// three-a-side: never a teammate's monster; an opponent's only with an effect that
+				// allows it (on the monster, or Soul Exchange / Ra - Sphere Mode in the hand)
+				Reader ot{start + 1, msgbuf + len};
+				int sp = ot.u8();
+				ot.skip(3);
+				int ct = ot.u8();
+				field* f = ((duel*)pd)->game_field;
+				bool allowed = sp < 0 || sp > 5;
+				if (!allowed)
+					for (card* hc : f->player[sp].list_hand)
+						if (hc->is_affected_by_effect(EFFECT_ADD_EXTRA_TRIBUTE) || hc->get_code() == 10000080)
+							allowed = true;
+				for (int i = 0; i < ct && !ot.bad; ++i) {
+					ot.u32();
+					int cc = ot.u8(), cl = ot.u8(), cs = ot.u8();
+					ot.skip(1);
+					if (cc == sp || cl != LOCATION_MZONE || cc < 0 || cc > 5 || cs > 6)
+						continue;
+					++three_tribute_checks;
+					if (!opponents(sp, cc)) {
+						three_bug("tribute-teammate");
+						continue;
+					}
+					card* pc = f->player[cc].list_mzone[cs];
+					if (!allowed && !(pc && (pc->is_affected_by_effect(EFFECT_EXTRA_RELEASE) || pc->is_affected_by_effect(EFFECT_EXTRA_RELEASE_SUM))))
+						three_bug("tribute-opponent");
+				}
+			}
 			if (speed && type == MSG_SELECT_TRIBUTE) {
 				// Speed Square: someone else's monster may only be Tributed from one of the
 				// selecting player's Main Monster Zones (1-3), unless an effect allows it (on
@@ -816,9 +992,12 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		case MSG_NEW_TURN: {
 			end_turn_summons();
 			turn_drew = false;
+			int prev_turn_player = turn_player;
 			turn_player = r.u8();
 			++res.turns;
 			actions_this_turn = attacks_this_turn = chains_this_turn = 0;
+			if (three && ((res.turns == 1 && turn_player != 0) || (res.turns > 1 && turn_player != next_in_duel(prev_turn_player))))
+				three_bug("turn-order");
 			if (five) {
 				// five turns a side: turns 1-5 one team, 6-10 the other, and so on
 				if (first_team < 0)
@@ -866,7 +1045,12 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		case MSG_FIELD_DISABLED: r.skip(4); break;
 		case MSG_SUMMONING: case MSG_SPSUMMONING: case MSG_FLIPSUMMONING: {
 			uint32_t code = r.u32();
-			int smc = r.u8(); r.skip(3);
+			int smc = r.u8(); int sml = r.u8(); int sms = r.u8(); r.skip(1);
+			if (three && type == MSG_SPSUMMONING && smc >= 0 && smc < 6 && sml == LOCATION_MZONE && sms < 7) {
+				card* sc = ((duel*)pd)->game_field->player[smc].list_mzone[sms];
+				if (sc && (sc->summon_info & 0xff000000U) == SUMMON_TYPE_PENDULUM)
+					++three_pend[smc % 3];
+			}
 			if (type == MSG_SUMMONING && smc == turn_player)
 				++normal_summons;
 			log("summoning %u (msg %d)\n", code, type);
@@ -877,6 +1061,20 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 			uint32_t code = r.u32();
 			r.skip(12);
 			activated.insert(code);
+			if (three) {
+				// effects on hands and Decks (CATEGORY_DECKDES, _HANDES): how many are aimed at the player across
+				field* f = ((duel*)pd)->game_field;
+				if (!f->core.current_chain.empty()) {
+					const chain& ch = f->core.current_chain.back();
+					if (ch.triggering_effect && (ch.triggering_effect->category & (0x40 | 0x80)) && ch.triggering_player < 6) {
+						++three_private;
+						if (ch.opponent == 5 - ch.triggering_player)
+							++three_across;
+						else if (std::getenv("HARNESS_ACROSS"))
+							std::fprintf(stderr, "NOTACROSS %u p%d opp%d\n", code, ch.triggering_player, ch.opponent);
+					}
+				}
+			}
 			log("chaining %u\n", code);
 			break;
 		}
@@ -907,11 +1105,39 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		case MSG_ATTACK: {
 			bool declared = declaring_attack;	// false: a card effect moved an attack (it may go anywhere)
 			declaring_attack = false;
+			bool chosen = attack_chosen;
+			attack_chosen = false;
 			int ac = r.u8(); int al = r.u8(); int as = r.u8(); r.skip(1);
 			int tc = r.u8(); int tl = r.u8(); int ts = r.u8(); r.skip(1);
 			log("ATTACK %d/%d/%d -> %d/%d/%d\n", ac, al, as, tc, tl, ts);
 			if (five && res.turns <= 10)
 				five_bug("early-attack");
+			if (three && chosen) {
+				++three_attack_checks;
+				if (res.turns <= 6)
+					three_bug("early-attack");
+				if (ac != turn_player)
+					three_bug("attacker-not-turn-player");
+				if (!opponents(ac, tc))
+					three_bug(tl ? "attack-teammate-monster" : "attack-teammate");
+				if (!tl) {
+					++three_direct;
+					field* f = ((duel*)pd)->game_field;
+					card* atk = f->player[ac].list_mzone[as];
+					bool anyone = f->core.attack_player || (atk && atk->is_affected_by_effect(EFFECT_DIRECT_ATTACK));
+					if (!anyone && !three_open(tc)) {
+						log("direct-not-open: %d/%d -> player %d\n", ac, as, tc);
+						if (g_opt.verbose)
+							for (int p = 0; p < 6; ++p) {
+								std::fprintf(stderr, "  p%d%s mzone:", p, in_duel[p] ? "" : " (out)");
+								for (int s = 0; s < 7; ++s)
+									std::fprintf(stderr, " %u", f->player[p].list_mzone[s] ? f->player[p].list_mzone[s]->data.code : 0);
+								std::fprintf(stderr, "\n");
+							}
+						three_bug("direct-not-open");
+					}
+				}
+			}
 			// a direct attack on a teammate is never allowed; a monster target is checked when
 			// it's chosen (MSG_SELECT_CARD after hint 549), since card effects may move an attack
 			// onto any monster (Attack Guidance Armor)
@@ -972,6 +1198,7 @@ bool Duel::respond(const uint8_t* msg, size_t len) {
 	log("select %d (player %d)\n", type, player);
 	switch (type) {
 	case MSG_SELECT_BATTLECMD: {
+		attack_chosen = false;
 		int nchain = r.u8();
 		r.skip(nchain * 11);
 		int natk = r.u8();
@@ -988,7 +1215,7 @@ bool Duel::respond(const uint8_t* msg, size_t len) {
 			respond_i((rnd(nchain) << 16) | 0);
 		} else if (natk && attacks_this_turn < 12 && chance(0.8)) {
 			++attacks_this_turn;
-			declaring_attack = true;
+			declaring_attack = attack_chosen = true;
 			int pick = rnd(natk);
 			attacker_col = atk_col[pick];
 			respond_i((pick << 16) | 1);
@@ -999,7 +1226,7 @@ bool Duel::respond(const uint8_t* msg, size_t len) {
 		} else if (can_m2) {
 			respond_i(2);
 		} else if (natk) {
-			declaring_attack = true;
+			declaring_attack = attack_chosen = true;
 			int pick = rnd(natk);
 			attacker_col = atk_col[pick];
 			respond_i((pick << 16) | 1);
@@ -1624,6 +1851,12 @@ int main(int argc, char** argv) {
 		else if (a == "-replay" && i + 1 < argc) { g_opt.replay_dir = argv[++i]; passed.push_back(a); passed.push_back(argv[i]); }
 		else if (a == "-teams" && i + 1 < argc) { g_opt.teams = argv[++i]; passed.push_back(a); passed.push_back(argv[i]); }
 		else if (a == "-speed") { g_opt.speed = true; passed.push_back(a); }
+		else if ((a == "-lp" || a == "-hand" || a == "-draw") && i + 1 < argc) {
+			int v = std::atoi(argv[++i]);
+			(a == "-lp" ? g_opt.start_lp : a == "-hand" ? g_opt.start_hand : g_opt.draw_count) = v;
+			passed.push_back(a);
+			passed.push_back(argv[i]);
+		}
 		else if (a == "--one" && i + 2 < argc) { one = std::atoi(argv[++i]); one_path = argv[++i]; }
 		else if (a == "-net" && i + 5 < argc) {
 			net_host = argv[++i]; net_port = std::atoi(argv[++i]); net_name = argv[++i];

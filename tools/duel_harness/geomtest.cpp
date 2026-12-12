@@ -186,6 +186,70 @@ int main(int argc, char** argv) {
 	check(f->in_own_pzone(scale, 1) && !f->in_own_pzone(scale, 2), "ss: the scale is in player 1's Pendulum Zone, not player 2's");
 	check(f->get_field_card(1, LOCATION_PZONE, 1) == scale, "ss: player 1 sees the scale as its right Pendulum Scale");
 	end_duel(pd);
+
+	// Three-a-side: six players on one two-player field. Seats 0-2 are the near team's right,
+	// centre and left players, 3-5 the far team's.
+	pd = create_duel(3);
+	set_player_count(pd, 6);
+	for (int p = 0; p < 6; ++p) {
+		set_player_team(pd, p, p / 3);
+		set_player_info(pd, p, 8000, 0, 1);
+	}
+	f = ((duel*)pd)->game_field;
+	f->core.duel_rule = 5;
+	f->core.duel_options |= DUEL_THREE_A_SIDE;
+	auto has = [&](int p, uint32_t loc, std::initializer_list<int> yes, std::initializer_list<int> no) {
+		for (int s : yes) if (!f->is_location_useable((uint8_t)p, loc, (uint8_t)s)) return false;
+		for (int s : no) if (f->is_location_useable((uint8_t)p, loc, (uint8_t)s)) return false;
+		return true;
+	};
+	check(has(0, LOCATION_MZONE, { 3, 4, 6 }, { 0, 1, 2, 5 }) && has(0, LOCATION_SZONE, { 2, 3, 4 }, { 0, 1 }), "3: the right player's zones");
+	check(has(1, LOCATION_MZONE, { 1, 2, 3 }, { 0, 4, 5, 6 }) && has(1, LOCATION_SZONE, { 1, 2, 3 }, { 0, 4 }), "3: the centre player's zones");
+	check(has(5, LOCATION_MZONE, { 0, 1, 5 }, { 2, 3, 4, 6 }) && has(5, LOCATION_SZONE, { 0, 1, 2 }, { 3, 4 }), "3: the left player's zones");
+	check(has(2, LOCATION_PZONE, { 0 }, { 1 }) && has(0, LOCATION_PZONE, { 1 }, { 0 }) && has(1, LOCATION_PZONE, {}, { 0, 1 }), "3: Pendulum Zones: left player's left, right player's right");
+	// zone 1 is the near left and centre players'; the near left's Extra Monster Zone is the far right's
+	new_card(pd, 32864, 1, 1, LOCATION_MZONE, 1, POS_FACEUP_ATTACK);
+	check(!f->is_location_useable(2, LOCATION_MZONE, 1) && f->is_location_useable(0, LOCATION_MZONE, 3), "3: zone 1 is shared by the left and centre players");
+	new_card(pd, 1948619, 2, 2, LOCATION_MZONE, 5, POS_FACEUP_ATTACK);	// Xtra HERO Wonder Driver (BOTTOM, TOP)
+	check(!f->is_location_useable(3, LOCATION_MZONE, 6) && f->is_location_useable(5, LOCATION_MZONE, 5), "3: the near left's Extra Monster Zone is the far right's");
+	new_card(pd, 549481, 4, 4, LOCATION_MZONE, 3, POS_FACEUP_ATTACK);
+	card* wd = f->player[2].list_mzone[5];
+	s.clear();
+	if (wd) wd->get_linked_cards(&s);
+	check(wd && s.size() == 2 && s.count(f->player[1].list_mzone[1]) && s.count(f->player[4].list_mzone[3]), "3: Extra Monster Zone arrows reach both teams' zones in that column");
+	s.clear();
+	if (f->player[1].list_mzone[1]) f->player[1].list_mzone[1]->get_column_cards(&s);
+	check(s.size() == 2 && s.count(wd) && s.count(f->player[4].list_mzone[3]), "3: a column runs across the field");
+	// direct attacks: a player whose three Monster Zones are empty, whoever's monsters are there
+	check(!f->trio_zones_empty(2, nullptr) && !f->trio_zones_empty(3, nullptr) && !f->trio_zones_empty(4, nullptr), "3: occupied zones protect");
+	check(f->trio_zones_empty(0, nullptr) && f->trio_zones_empty(5, nullptr), "3: empty zones don't");
+	// Spell/Trap Zone 2 is the whole team's; the Field Zone too
+	new_card(pd, 55144522, 0, 0, LOCATION_SZONE, 2, POS_FACEDOWN);	// Pot of Greed
+	check(!f->is_location_useable(1, LOCATION_SZONE, 2) && !f->is_location_useable(2, LOCATION_SZONE, 2) && f->is_location_useable(1, LOCATION_SZONE, 1), "3: Spell & Trap Zone 2 is shared by the team");
+	card* sogen = ((duel*)pd)->new_card(86318356);
+	sogen->owner = 1;
+	f->add_card(1, sogen, LOCATION_SZONE, 5);
+	check(f->get_field_card(0, LOCATION_FZONE, 0) == sogen && f->get_field_card(2, LOCATION_FZONE, 0) == sogen && !f->get_field_card(3, LOCATION_FZONE, 0), "3: a Field Spell is in the team's Field Zone");
+	// a team's Pendulum Scales are every member's
+	card* lscale = ((duel*)pd)->new_card(14105623);	// Odd-Eyes Arc Pendulum Dragon
+	lscale->owner = 2;
+	f->add_card(2, lscale, LOCATION_SZONE, 0, TRUE);
+	check(lscale->current.pzone && f->in_own_pzone(lscale, 1) && f->in_own_pzone(lscale, 0) && !f->in_own_pzone(lscale, 3), "3: the left player's scale is the team's");
+	check(f->get_field_card(1, LOCATION_PZONE, 0) == lscale && !f->get_field_card(1, LOCATION_PZONE, 1) && !f->get_field_card(3, LOCATION_PZONE, 0), "3: the centre player sees the team's scales");
+	// a team shares its GY and banished cards
+	for (int p : { 0, 1, 2, 3, 5 })
+		new_card(pd, 32864, (uint8_t)p, (uint8_t)p, LOCATION_GRAVE, 0, POS_FACEUP);
+	check(f->filter_field_card(0, LOCATION_GRAVE, 0, nullptr) == 3, "3: \"your GY\" is the team's");
+	f->core.view.self = 1;
+	f->core.view.opp = 4;
+	f->core.view.focused = true;
+	check(f->filter_field_card(1, 0, LOCATION_GRAVE, nullptr) == 2, "3: \"your opponent's GY\" is the opponent's team's");
+	check(f->filter_field_card(1, 0, LOCATION_MZONE, nullptr) == 1, "3: \"your opponent's monsters\" are the chosen opponent's");
+	f->private_touched = false;
+	f->filter_field_card(1, 0, LOCATION_HAND, nullptr);
+	check(f->private_touched, "3: looking at the opponent's hand is noticed");
+	f->core.view.focused = false;
+	end_duel(pd);
 	if (!failures)
 		printf("PASS\n");
 	return failures ? 1 : 0;

@@ -160,7 +160,11 @@ int32_t field::chain_opponents(const chain& ch, uint8_t* out) const {
 		// the turn player), else the next player. Rule events (reason_effect empty) often carry
 		// a placeholder reason player, so it only counts with an effect.
 		uint8_t rp = ch.evt.reason_player, ep = ch.evt.event_player;
-		if(ch.evt.reason_effect && is_in_duel(rp) && is_opponent(tp, rp))
+		const uint32_t private_categories = 0x40 | 0x80 | 0x10000;	// CATEGORY_DECKDES, _HANDES, _DRAW
+		uint8_t across = trio_opposite(tp);
+		if(three_a_side() && peffect && (peffect->category & private_categories) && is_in_duel(across) && is_opponent(tp, across))
+			out[0] = across;	// three-a-side: an effect on an opponent's hand or Deck is aimed at the player straight across
+		else if(ch.evt.reason_effect && is_in_duel(rp) && is_opponent(tp, rp))
 			out[0] = rp;
 		else if(is_in_duel(ep) && is_opponent(tp, ep))
 			out[0] = ep;
@@ -180,22 +184,66 @@ int32_t field::chain_opponents(const chain& ch, uint8_t* out) const {
 	}
 	return n;
 }
-int32_t field::scope_players(uint8_t self, bool both_sides, uint8_t* out) const {
+int32_t field::scope_players(uint8_t self, bool both_sides, uint8_t* out, bool piles) const {
 	if(player_count == 2 || !core.view.focused || !is_player(self) || both_sides)
 		return range_players(self, out);
 	view_touched = true;	// the answer depends on which opponent is "the opponent"
 	out[0] = self;
-	uint8_t other = PLAYER_NONE;
-	if(self == core.view.self)
-		other = core.view.opp;
-	else if(self == core.view.opp)
-		other = core.view.self;
-	else
+	uint8_t other = scope_partner(self, both_sides);
+	if(other == PLAYER_NONE)
 		return range_players(self, out);
-	if(!is_in_duel(other))
-		return 1;
-	out[1] = other;
-	return 2;
+	int32_t n = 1;
+	if(is_in_duel(other))
+		out[n++] = other;
+	if(piles && three_a_side()) {
+		// three-a-side: the zones each team shares (GY, banished, Field Zone) of everyone else
+		for(int32_t k = 1; k < player_count; ++k) {
+			uint8_t q = (uint8_t)((self + k) % player_count);
+			if(q != other && player[q].in_duel)
+				out[n++] = q;
+		}
+	}
+	return n;
+}
+uint8_t field::scope_partner(uint8_t self, bool both_sides) const {
+	if(player_count == 2 || !core.view.focused || both_sides)
+		return PLAYER_NONE;
+	if(self == core.view.self)
+		return core.view.opp;
+	if(self == core.view.opp)
+		return core.view.self;
+	return PLAYER_NONE;
+}
+uint32_t field::scope_range(uint8_t self, uint8_t q, uint32_t s, uint32_t o) const {
+	uint32_t r = side_range(self, q, s, o);
+	if(three_a_side() && q != self && is_opponent(self, q)) {
+		uint8_t partner = scope_partner(self, s && o);
+		if(is_player(partner) && q != partner)
+			r &= LOCATION_GRAVE | LOCATION_REMOVED | LOCATION_FZONE;	// the chosen opponent's teammate: only what the team shares
+	}
+	if(three_a_side() && core.view.focused && is_opponent(core.view.self, q) && (r & (LOCATION_HAND | LOCATION_DECK | LOCATION_EXTRA)))
+		private_touched = true;
+	return r;
+}
+void field::note_private_access(int32_t playerid) const {
+	if(three_a_side() && core.view.focused && is_opponent(core.view.self, playerid))
+		private_touched = true;
+}
+uint8_t field::pile_controler(card* pcard) const {
+	uint8_t c = pcard->current.controler;
+	if(!three_a_side() || !(pcard->current.location & (LOCATION_GRAVE | LOCATION_REMOVED)) || !is_player(c))
+		return c;
+	if(is_teammate(c, core.view.self))
+		return core.view.self;
+	if(is_teammate(c, core.view.opp))
+		return core.view.opp;
+	return c;
+}
+bool field::pile_is_controler(card* pcard, uint8_t playerid) const {
+	uint8_t c = pcard->current.controler;
+	if(c == playerid)
+		return true;
+	return three_a_side() && (pcard->current.location & (LOCATION_GRAVE | LOCATION_REMOVED)) && is_teammate(c, playerid);
 }
 bool field::is_in_duel(int32_t playerid) const {
 	return playerid >= 0 && playerid < player_count && player[playerid].in_duel;
@@ -260,7 +308,11 @@ bool field::is_solo_vs_three(uint8_t p) const {
 uint32_t field::side_range(uint8_t self, uint8_t q, uint32_t s, uint32_t o) const {
 	if(q == self)
 		return s;
-	return is_teammate(self, q) ? (s & o) : o;
+	if(!is_teammate(self, q))
+		return o;
+	if(three_a_side())	// a team shares its GY, banished cards and Field Zone
+		return (s & o) | (s & (LOCATION_GRAVE | LOCATION_REMOVED | LOCATION_FZONE));
+	return s & o;
 }
 uint8_t field::side_flag(uint8_t self, uint8_t q, uint8_t s, uint8_t o) const {
 	if(q == self)
@@ -301,9 +353,10 @@ bool field::shared_zone(uint8_t playerid, uint8_t sequence, uint8_t* other_playe
 	}
 	if(!is_player(playerid))
 		return false;
-	if(speed_square()) {
+	if(speed_square() || three_a_side()) {
 		// Speed Square: the first other name for the zone (the centre zone and the Extra Monster
-		// Zones have two; see zone_aliases for all of them).
+		// Zones have two; see zone_aliases for all of them). Three-a-side: zones 1-3 are
+		// teammates', the Extra Monster Zones the player across's.
 		uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
 		if(!zone_aliases(playerid, LOCATION_MZONE, sequence, ps, ss))
 			return false;
@@ -314,7 +367,7 @@ bool field::shared_zone(uint8_t playerid, uint8_t sequence, uint8_t* other_playe
 	// Seats go clockwise; the next player sits on your left. Your left corner (zone 0) is the
 	// next player's right corner (zone 4), and your left Extra Monster Zone (5) is their right
 	// one (6).
-	uint8_t next = (uint8_t)((playerid + 1) % MAX_PLAYERS), prev = (uint8_t)((playerid + MAX_PLAYERS - 1) % MAX_PLAYERS);
+	uint8_t next = (uint8_t)((playerid + 1) % 4), prev = (uint8_t)((playerid + 3) % 4);
 	switch(sequence) {
 	case 0: *other_player = next; *other_sequence = 4; return true;
 	case 4: *other_player = prev; *other_sequence = 0; return true;
@@ -324,9 +377,18 @@ bool field::shared_zone(uint8_t playerid, uint8_t sequence, uint8_t* other_playe
 	return false;
 }
 void field::grid_frame(uint8_t playerid, int32_t* fx, int32_t* fy, int32_t* rx, int32_t* ry) const {
+	if(player_count == 6) {
+		// Three-a-side: the near team (seats 0-2) faces up, the far team down.
+		int32_t d = (playerid < 3) ? 1 : -1;
+		*fx = 0;
+		*fy = d;
+		*rx = d;
+		*ry = 0;
+		return;
+	}
 	// Seat 0 sits at the bottom facing up; each next seat is a quarter turn clockwise.
 	static const int32_t f[4][2] = { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } };
-	uint8_t q = playerid % MAX_PLAYERS;
+	uint8_t q = playerid % 4;
 	*fx = f[q][0];
 	*fy = f[q][1];
 	*rx = f[q][1];	// right hand: forward turned a quarter clockwise
@@ -335,6 +397,28 @@ void field::grid_frame(uint8_t playerid, int32_t* fx, int32_t* fy, int32_t* rx, 
 bool field::grid_point(uint8_t playerid, uint8_t location, uint8_t sequence, int32_t* x, int32_t* y) const {
 	int32_t fx, fy, rx, ry, a, b;
 	grid_frame(playerid, &fx, &fy, &rx, &ry);
+	if(three_a_side()) {
+		// Three-a-side: one two-player field. Each team's Main Monster Zones one step behind the
+		// centre row (the Extra Monster Zones), its Spell/Trap Zones two steps; each player only has
+		// some of them (trio_zones).
+		uint32_t have = trio_zones(playerid);
+		if(location == LOCATION_MZONE && sequence <= 6 && (have & (0x1U << sequence))) {
+			if(sequence <= 4) {
+				a = -1;
+				b = sequence - 2;
+			} else {
+				a = 0;
+				b = (sequence == 5) ? -1 : 1;
+			}
+		} else if(location == LOCATION_SZONE && sequence <= 4 && (have & (0x100U << sequence))) {
+			a = -2;
+			b = sequence - 2;
+		} else
+			return false;
+		*x = a * fx + b * rx;
+		*y = a * fy + b * ry;
+		return true;
+	}
 	if(speed_square()) {
 		// Speed Square: the Monster Zones 1-3 one step behind the centre (zone 2 straight
 		// ahead of the player, 1 and 3 the corners), the Extra Monster Zones beside the centre
@@ -371,12 +455,27 @@ bool field::grid_point(uint8_t playerid, uint8_t location, uint8_t sequence, int
 }
 int32_t field::grid_zones_at(int32_t x, int32_t y, uint8_t location, uint8_t* players, uint8_t* sequences) const {
 	int32_t n = 0;
-	for(uint8_t q = 0; q < MAX_PLAYERS; ++q) {
+	for(uint8_t q = 0; q < player_count; ++q) {
 		int32_t fx, fy, rx, ry;
 		grid_frame(q, &fx, &fy, &rx, &ry);
 		int32_t a = x * fx + y * fy, b = x * rx + y * ry;
 		int32_t seq = -1;
-		if(speed_square()) {
+		if(three_a_side()) {
+			uint32_t have = trio_zones(q);
+			if(location == LOCATION_MZONE) {
+				if(a == -1 && b >= -2 && b <= 2)
+					seq = b + 2;
+				else if(a == 0 && (b == -1 || b == 1) && core.duel_rule >= NEW_MASTER_RULE)
+					seq = (b == -1) ? 5 : 6;
+				if(seq >= 0 && !(have & (0x1U << seq)))
+					seq = -1;
+			} else if(location == LOCATION_SZONE) {
+				if(a == -2 && b >= -2 && b <= 2)
+					seq = b + 2;
+				if(seq >= 0 && !(have & (0x100U << seq)))
+					seq = -1;
+			}
+		} else if(speed_square()) {
 			if(location == LOCATION_MZONE) {
 				if(a == -1 && b >= -1 && b <= 1)
 					seq = b + 2;
@@ -532,6 +631,19 @@ int32_t field::grid_column(card* pcard, card_set* cset, uint32_t* own_mzone, uin
 	return zones;
 }
 int32_t field::zone_aliases(uint8_t playerid, uint8_t location, uint8_t sequence, uint8_t* players, uint8_t* sequences) const {
+	if(three_a_side() && location == LOCATION_SZONE && sequence == 5 && is_player(playerid)) {
+		// three-a-side: the team's one Field Zone
+		int32_t count = 0;
+		uint8_t base = (uint8_t)(playerid / 3 * 3);
+		for(uint8_t q = base; q < base + 3; ++q) {
+			if(q == playerid)
+				continue;
+			players[count] = q;
+			sequences[count] = 5;
+			++count;
+		}
+		return count;
+	}
 	int32_t x, y;
 	if(player_count == 2 || !is_player(playerid) || !grid_point(playerid, location, sequence, &x, &y))
 		return 0;
@@ -557,11 +669,56 @@ card* field::alias_card(uint8_t playerid, uint8_t location, uint8_t sequence) co
 	return nullptr;
 }
 uint32_t field::speed_square_szone_blocked(uint8_t playerid) const {
+	if(three_a_side() && is_player(playerid)) {
+		// zones playerid doesn't have, and those a teammate is using (or that are locked on their side)
+		uint32_t blocked = ~(trio_zones(playerid) >> 8) & 0x1f;
+		for(uint8_t seq = 0; seq < 5; ++seq) {
+			if(blocked & (0x1U << seq))
+				continue;
+			uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+			int32_t n = zone_aliases(playerid, LOCATION_SZONE, seq, ps, ss);
+			for(int32_t i = 0; i < n; ++i)
+				if((player[ps[i]].used_location | player[ps[i]].disabled_location) & (0x100U << ss[i]))
+					blocked |= 0x1U << seq;
+		}
+		return blocked;
+	}
 	if(!speed_square())
 		return 0;
 	return 0x11;	// zones 0 and 4: Pendulum Zones only
 }
+uint32_t field::trio_zones(uint8_t playerid) {
+	// right: Monster Zones 3, 4, 6, Spell/Trap Zones 2-4; centre: 1-3 and 1-3; left: 0, 1, 5 and
+	// 0-2; everyone the Field Zone (5)
+	static const uint32_t zones[3] = { 0x58 | (0x3cU << 8), 0x0e | (0x2eU << 8), 0x23 | (0x27U << 8) };
+	return zones[playerid % 3];
+}
+card* field::trio_scale(uint8_t playerid, int32_t i) const {
+	uint8_t base = (uint8_t)(playerid / 3 * 3);
+	uint8_t holder = (i == 0) ? (uint8_t)(base + 2) : base;	// the left player's left Pendulum Zone, the right player's right one
+	card* pcard = player[holder].list_szone[get_pzone_sequence(i)];
+	return (pcard && pcard->current.pzone) ? pcard : nullptr;
+}
+bool field::trio_zones_empty(uint8_t q, card* attacker) const {
+	uint32_t have = trio_zones(q) & 0x7f;
+	for(uint8_t seq = 0; seq < 7; ++seq) {
+		if(!(have & (0x1U << seq)))
+			continue;
+		card* pcard = player[q].list_mzone[seq];
+		if(!pcard)
+			pcard = alias_card(q, LOCATION_MZONE, seq);
+		if(pcard && !(attacker && pcard->is_affected_by_effect(EFFECT_IGNORE_BATTLE_TARGET, attacker)))
+			return false;
+	}
+	return true;
+}
 card* field::pzone_card_in_range(uint8_t tp, uint8_t q, int32_t i) const {
+	if(three_a_side()) {
+		// the team's two Pendulum Zones are every member's; seen once, through tp
+		if(q != tp && is_teammate(tp, q))
+			return nullptr;
+		return trio_scale(q, i);
+	}
 	uint8_t seq = (uint8_t)get_pzone_sequence(i);
 	card* pcard = player[q].list_szone[seq];
 	if(!speed_square())
@@ -578,6 +735,8 @@ card* field::pzone_card_in_range(uint8_t tp, uint8_t q, int32_t i) const {
 	return pcard;
 }
 bool field::in_own_pzone(card* pcard, uint8_t playerid) const {
+	if(three_a_side() && pcard && pcard->current.pzone && pcard->current.location == LOCATION_SZONE)
+		return pcard == trio_scale(playerid, 0) || pcard == trio_scale(playerid, 1);	// a team's scales are every member's
 	if(!speed_square() || !pcard || !pcard->current.pzone || pcard->current.location != LOCATION_SZONE)
 		return false;
 	if(pcard->current.controler == playerid)
@@ -592,17 +751,17 @@ bool field::in_own_pzone(card* pcard, uint8_t playerid) const {
 uint32_t field::speed_square_attack_players(uint8_t playerid, uint8_t sequence) const {
 	// Seats go clockwise and the next player sits on your left.
 	switch(sequence) {
-	case 1: return 0x1U << ((playerid + 1) % MAX_PLAYERS);
-	case 2: return 0x1U << ((playerid + 2) % MAX_PLAYERS);
-	case 3: return 0x1U << ((playerid + 3) % MAX_PLAYERS);
+	case 1: return 0x1U << ((playerid + 1) % 4);
+	case 2: return 0x1U << ((playerid + 2) % 4);
+	case 3: return 0x1U << ((playerid + 3) % 4);
 	case 5:
 	case 6: return 0xfU & ~(0x1U << playerid);
 	}
 	return 0;
 }
 bool field::is_neighbour_corner(card* pcard, uint8_t playerid) const {
-	if(player_count == 2 || !pcard || pcard->current.location != LOCATION_MZONE)
-		return false;
+	if(player_count == 2 || three_a_side() || !pcard || pcard->current.location != LOCATION_MZONE)
+		return false;	// (three-a-side: a player Tributes only the monsters they control)
 	if(speed_square()) {
 		// Speed Square: a monster someone else controls in one of playerid's Main Monster Zones
 		// (1-3). Not one in a square that is only one of playerid's Extra Monster Zones (a
@@ -624,7 +783,7 @@ bool field::is_neighbour_corner(card* pcard, uint8_t playerid) const {
 }
 card_vector field::material_mzone(uint8_t playerid) const {
 	card_vector cards = player[playerid].list_mzone;
-	if(player_count == 2 || !is_player(playerid))
+	if(player_count == 2 || three_a_side() || !is_player(playerid))
 		return cards;
 	if(speed_square()) {
 		// Speed Square: the monsters others control in playerid's Main Monster Zones (not in
@@ -650,6 +809,21 @@ uint32_t field::shared_blocked(uint8_t playerid) const {
 	if(player_count == 2 || !is_player(playerid))
 		return 0;
 	uint32_t blocked = 0;
+	if(three_a_side()) {
+		// Three-a-side: the zones playerid doesn't have; the others are blocked while a teammate's
+		// card (or the card of the player across, in an Extra Monster Zone) or a lock is there.
+		blocked = ~trio_zones(playerid) & 0x7f;
+		for(uint8_t seq = 0; seq < 7; ++seq) {
+			if(blocked & (0x1U << seq))
+				continue;
+			uint8_t ps[MAX_PLAYERS], ss[MAX_PLAYERS];
+			int32_t n = zone_aliases(playerid, LOCATION_MZONE, seq, ps, ss);
+			for(int32_t i = 0; i < n; ++i)
+				if((player[ps[i]].used_location | player[ps[i]].disabled_location) & (0x1U << ss[i]))
+					blocked |= 0x1U << seq;
+		}
+		return blocked;
+	}
 	if(speed_square()) {
 		// Speed Square: zones 0 and 4 don't exist; the others are blocked while another
 		// player's card (or a lock on their side) is in the same place.
@@ -754,14 +928,29 @@ bool field::check_eliminations() {
 		pduel->write_player(p);
 		pduel->write_buffer8(reason);
 	}
+	if(three_a_side() && anyone_out) {
+		// Three-a-side: a team whose centre player is out has lost (reason 3 for the others).
+		for(int32_t c = 1; c < player_count; c += 3) {
+			if(player[c].in_duel)
+				continue;
+			for(int32_t q = c - 1; q <= c + 1; ++q) {
+				if(!player[q].in_duel)
+					continue;
+				player[q].in_duel = false;
+				pduel->write_buffer8(MSG_PLAYER_OUT);
+				pduel->write_player(q);
+				pduel->write_buffer8(3);
+			}
+		}
+	}
 	for(int32_t p = 0; p < player_count; ++p)
 		core.overdraw[p] = FALSE;
-	if(core.win_player != 5) {
+	if(core.win_player != WIN_UNSET) {
 		// A card that wins the duel outright (such as Exodia) ends it for everyone.
 		pduel->write_buffer8(MSG_WIN);
 		pduel->write_player(core.win_player);
 		pduel->write_buffer8(core.win_reason);
-		core.win_player = 5;
+		core.win_player = WIN_UNSET;
 		core.win_reason = 0;
 		return true;
 	}
@@ -861,13 +1050,19 @@ bool field::all_passed_priority() const {
 	return true;
 }
 uint8_t field::message_player(int32_t playerid) const {
-	// Four players: messages use the engine's own numbers (players 0-3, PLAYER_NONE 4, PLAYER_ALL 6).
-	if(player_count > 2)
+	// Six players: messages use the engine's own numbers (players 0-5, PLAYER_NONE 8, PLAYER_ALL 10).
+	if(player_count > 4)
 		return (uint8_t)playerid;
+	// Two and four players keep the numbers they had before the engine went up to six players:
+	// PLAYER_SELFDES 5, the spare slot 7, and "no player"/"all players" 2 and 3 (four players: 4 and 6).
+	if(playerid == PLAYER_SELFDES)
+		return 5;
+	if(playerid == PLAYER_SLOTS - 1)
+		return 7;
 	if(playerid == PLAYER_NONE)
-		return SCRIPT_PLAYER_NONE;
+		return player_count > 2 ? 4 : SCRIPT_PLAYER_NONE;
 	if(playerid == PLAYER_ALL)
-		return SCRIPT_PLAYER_ALL;
+		return player_count > 2 ? 6 : SCRIPT_PLAYER_ALL;
 	return (uint8_t)playerid;
 }
 void field::reload_field_info() {
@@ -1325,13 +1520,18 @@ card* field::get_field_card(uint8_t playerid, uint32_t general_location, uint8_t
 		break;
 	}
 	case LOCATION_FZONE: {
-		if(sequence == 0)
-			return player[playerid].list_szone[5];
-		else
+		if(sequence == 0) {
+			card* pcard = player[playerid].list_szone[5];
+			if(!pcard && three_a_side())
+				pcard = alias_card(playerid, LOCATION_SZONE, 5);	// a teammate's Field Spell in the team's Field Zone
+			return pcard;
+		} else
 			return nullptr;
 		break;
 	}
 	case LOCATION_PZONE: {
+		if(three_a_side())
+			return (sequence == 0 || sequence == 1) ? trio_scale(playerid, sequence) : nullptr;	// the team's scales
 		if(sequence == 0 || sequence == 1) {
 			card* pcard = player[playerid].list_szone[get_pzone_sequence(sequence)];
 			if(!pcard && speed_square())
@@ -1463,8 +1663,9 @@ int32_t field::is_location_useable(uint8_t playerid, uint32_t general_location, 
 			return FALSE;
 		if(flag & (0x1U << sequence))
 			return FALSE;
-		if(speed_square()) {
+		if(speed_square() || three_a_side()) {
 			// Speed Square: zones 0 and 4 don't exist; every other name for the zone must be free
+			// (three-a-side: only the zones the player has; see shared_blocked)
 			if(shared_blocked(playerid) & (0x1U << sequence))
 				return FALSE;
 			return TRUE;
@@ -1492,6 +1693,8 @@ int32_t field::is_location_useable(uint8_t playerid, uint32_t general_location, 
 			return FALSE;
 		if (flag & (0x100U << get_pzone_sequence(sequence)))
 			return FALSE;
+		if(three_a_side() && !(trio_zones(playerid) & (0x100U << get_pzone_sequence(sequence))))
+			return FALSE;	// three-a-side: only the left player has the left Pendulum Zone, the right player the right one
 		if(speed_square() && alias_card(playerid, LOCATION_SZONE, get_pzone_sequence(sequence)))
 			return FALSE;	// Speed Square: a neighbour's Pendulum Scale is in this shared corner
 	}
@@ -1803,7 +2006,7 @@ uint32_t field::get_linked_zone(int32_t playerid) {
 	uint32_t zones = 0;
 	if(player_count > 2) {
 		// Four players: every Link Monster on the field, pointing at playerid's own zones.
-		for(uint8_t q = 0; q < MAX_PLAYERS; ++q) {
+		for(uint8_t q = 0; q < player_count; ++q) {
 			for(auto& pcard : player[q].list_mzone) {
 				if(!pcard)
 					continue;
@@ -2513,10 +2716,10 @@ int32_t field::filter_matching_card(lua_State* L, int32_t findex, uint8_t self, 
 	card_set result;
 	uint32_t location = location1;
 	uint8_t range_order[MAX_PLAYERS];
-	int32_t range_count = scope_players(self, location1 && location2, range_order);
+	int32_t range_count = scope_players(self, location1 && location2, range_order, true);
 	for(int32_t p = 0; p < range_count; ++p) {
 		self = range_order[p];
-		location = side_range(range_order[0], self, location1, location2);
+		location = scope_range(range_order[0], self, location1, location2);
 		if(location & LOCATION_MZONE) {
 			for(auto& pcard : player[self].list_mzone) {
 				if(pcard && !pcard->is_treated_as_not_on_field()
@@ -2668,10 +2871,10 @@ int32_t field::filter_field_card(uint8_t self, uint32_t location1, uint32_t loca
 	uint32_t location = location1;
 	card_set result;
 	uint8_t range_order[MAX_PLAYERS];
-	int32_t range_count = scope_players(self, location1 && location2, range_order);
+	int32_t range_count = scope_players(self, location1 && location2, range_order, true);
 	for(int32_t p = 0; p < range_count; ++p) {
 		self = range_order[p];
-		location = side_range(range_order[0], self, location1, location2);
+		location = scope_range(range_order[0], self, location1, location2);
 		if(location & LOCATION_MZONE) {
 			for(auto& pcard : player[self].list_mzone) {
 				if(pcard && !pcard->get_status(STATUS_SUMMONING | STATUS_SPSUMMON_STEP)) {
@@ -3487,7 +3690,7 @@ int32_t field::get_attack_target(card* pcard, card_vector* v, uint8_t chain_atta
 	int32_t opp_count = range_opponents(p, opp_order);
 	for(int32_t oi = 1; oi < opp_count; ++oi)
 		opp_mzone.insert(opp_mzone.end(), player[opp_order[oi]].list_mzone.begin(), player[opp_order[oi]].list_mzone.end());
-	uint32_t ss_allowed = 0xf;
+	uint32_t ss_allowed = 0x3f;	// every seat (Speed Square: see below)
 	if(speed_square() && pcard->current.location == LOCATION_MZONE) {
 		// Speed Square: only the monsters of the player(s) the attacker's zone faces (zone 1 the
 		// player on the left, 2 across, 3 on the right, the Extra Monster Zones anyone).
@@ -3603,13 +3806,14 @@ int32_t field::get_attack_target(card* pcard, card_vector* v, uint8_t chain_atta
 		return atype;
 	// Four-player: a direct attack needs an opponent with no monsters to attack (Speed Square:
 	// one the attacker's zone faces, who is still in the duel).
-	bool open_opponent = (mcount == 0) && !speed_square();
+	// Three-a-side: an opponent whose three Monster Zones are empty, whoever controls the monsters.
+	bool open_opponent = (mcount == 0) && !speed_square() && !three_a_side();
 	bool faced_opponent = !speed_square();	// Speed Square: a player the attacker's zone faces is still in the duel
 	for(int32_t oi = 1; oi < opp_count && player_count > 2; ++oi) {
 		if(!(ss_allowed & (0x1U << opp_order[oi])))
 			continue;
 		faced_opponent = true;
-		if(!mcount_of[opp_order[oi]])
+		if(three_a_side() ? trio_zones_empty(opp_order[oi], pcard) : !mcount_of[opp_order[oi]])
 			open_opponent = true;
 	}
 	if(faced_opponent && (open_opponent || pcard->is_affected_by_effect(EFFECT_DIRECT_ATTACK) || core.attack_player)
@@ -3624,7 +3828,7 @@ int32_t field::direct_attack_targets(card* pcard, uint8_t* out) {
 	uint8_t order[MAX_PLAYERS];
 	int32_t count = range_opponents(p, order);
 	bool anyone = pcard->is_affected_by_effect(EFFECT_DIRECT_ATTACK) || core.attack_player;
-	uint32_t ss_allowed = 0xf;
+	uint32_t ss_allowed = 0x3f;	// every seat (Speed Square: see below)
 	if(speed_square() && pcard->current.location == LOCATION_MZONE)
 		ss_allowed = speed_square_attack_players(p, pcard->current.sequence);
 	int32_t n = 0;
@@ -3632,7 +3836,9 @@ int32_t field::direct_attack_targets(card* pcard, uint8_t* out) {
 		if(!(ss_allowed & (0x1U << order[k])))
 			continue;	// Speed Square: not a player the attacker's zone faces
 		bool open = true;
-		if(!anyone) {
+		if(!anyone && three_a_side())
+			open = trio_zones_empty(order[k], pcard);
+		else if(!anyone) {
 			for(auto& atarget : player[order[k]].list_mzone) {
 				if(atarget && !atarget->is_affected_by_effect(EFFECT_IGNORE_BATTLE_TARGET, pcard)) {
 					open = false;
