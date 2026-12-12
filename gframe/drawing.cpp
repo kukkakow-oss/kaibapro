@@ -1539,15 +1539,26 @@ irr::core::recti Game::FivePortraitRect(int local, int member)
 // the window, for aiming a direct attack's arrow at a portrait beside the field.
 irr::core::vector3df Game::BoardPointUnder(int x, int y)
 {
+	// The ray's far end is right, but its start is the camera node's position, which stays at
+	// the origin: the game sets the view through a matrix (setViewMatrixAffector). The eye is
+	// where the inverse of the view matrix takes the origin.
 	irr::core::line3df ray = smgr->getSceneCollisionManager()->getRayFromScreenCoordinates(irr::core::position2di(x, y), camera);
-	irr::core::vector3df dir = ray.end - ray.start;
+	irr::core::matrix4 inverse;
+	irr::core::vector3df eye(0, 0, 0);
+	if (camera->getViewMatrix().getInverse(inverse))
+		inverse.transformVect(eye);
+	irr::core::vector3df dir = ray.end - eye;
 	if (std::fabs(dir.Z) < 1e-6f)
 		return irr::core::vector3df(3.95f, 0, 0);
-	float t = -ray.start.Z / dir.Z;
-	return ray.start + dir * t;
+	float t = -eye.Z / dir.Z;
+	return eye + dir * t;
 }
 void Game::DrawFivePortraits()
 {
+	// Drawn between the field and the cards (3D). In OpenGL, Irrlicht only sets up its 2D view again
+	// for a 2D drawing when a 3D transform was set since the last one; the field's later 3D drawing
+	// sets none, so without this the pictures went through the 3D view and didn't show.
+	driver->setTransform(irr::video::ETS_WORLD, irr::core::IdentityMatrix);
 	int turn_side = botTheater.FiveTurnSide();
 	for (int local = 0; local < 2; ++local)
 	{
@@ -1637,6 +1648,7 @@ irr::core::recti Game::SixPortraitRect(int local)
 }
 void Game::DrawSixPortraits()
 {
+	driver->setTransform(irr::video::ETS_WORLD, irr::core::IdentityMatrix);	// (as DrawFivePortraits)
 	int turn_local = (dInfo.turn > 0 && botTheater.SixTurnHighlight()) ? LocalPlayer(dInfo.turn_player4) : -1;
 	for (int side = 0; side < 2; ++side)
 	{
