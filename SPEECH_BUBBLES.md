@@ -91,9 +91,10 @@ picked at random.
   who passes the turn to a teammate says an "endturn" line, one who takes it over from a
   teammate a "newturn" line); {3} is a teammate (the centre player's is their team's right
   player, a side player's the centre player); the opponent a line names is the player straight
-  across. Every player who's knocked out says a defeat line ("ondirectattack") as they go out,
-  including a centre player's teammates when the team goes out with them (the host pauses 2.5
-  seconds after each knock-out, so a team's lines come one after another). At the end one winner
+  across. A side player knocked out while their centre player is still in says a defeat line
+  ("ondirectattack") as they go out. When a centre player is knocked out their team has lost:
+  the centre player says a defeat line, and the teammates who go out with them say nothing (a
+  centre player still in when the duel is won some other way says it then). At the end one winner
   says a victory line: the player whose turn it is if they're on the winning team, else the
   winner straight across from them, else (if that player is out) the winning team's centre
   player.

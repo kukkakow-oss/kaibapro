@@ -614,10 +614,6 @@ void FourDuel::Process() {
 	}
 	AfterAnalyze(stop);
 }
-// Three-a-side: a longer pause after a knock-out. Every player knocked out says a line, and a
-// team's lines share one speech bubble place, so a team going out (its centre player, then the
-// teammates) has its lines shown one after another, each long enough to read.
-static constexpr int PAUSE_AFTER_OUT_MS6 = 2500;
 static void StartTimer(event* timer, int ms) {
 	timeval tv = { ms / 1000, (ms % 1000) * 1000 };
 	event_add(timer, &tv);
@@ -629,7 +625,7 @@ void FourDuel::AfterAnalyze(int stop) {
 		StartTimer(etimer, END_DELAY_MS);
 	} else if(stop == 3) {
 		pause_pending = true;
-		StartTimer(etimer, Three() ? PAUSE_AFTER_OUT_MS6 : PAUSE_AFTER_OUT_MS);
+		StartTimer(etimer, PAUSE_AFTER_OUT_MS);
 	}
 }
 // After a pause: send the messages that were held back, then carry on with the duel.
