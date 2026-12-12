@@ -1855,6 +1855,20 @@ static void DrawFourPicture(irr::video::IVideoDriver* driver, irr::scene::ICamer
 	v[3] = irr::video::S3DVertex(x1, y1, z, 0, 0, 1, color, u1, v1);
 	DrawFourTextured(driver, camera, texture, v, 4, matManager.iRectangle, 2);
 }
+// A square picture centred on (cx, cy), half its width across, turned by `turn` (as
+// ClientField::FourSideAngle: a positive turn takes its top, -Y, towards +X).
+static void DrawFourPictureTurned(irr::video::IVideoDriver* driver, irr::scene::ICameraSceneNode* camera, irr::video::ITexture* texture,
+		float cx, float cy, float half, float turn, irr::video::SColor color, float u0 = 0, float v0 = 0, float u1 = 1, float v1 = 1,
+		float z = 0.002f) {
+	float cs = std::cos(turn), sn = std::sin(turn);
+	const float corner[4][2] = { { -half, -half }, { half, -half }, { -half, half }, { half, half } };
+	const float uv[4][2] = { { u0, v0 }, { u1, v0 }, { u0, v1 }, { u1, v1 } };
+	irr::video::S3DVertex v[4];
+	for(int i = 0; i < 4; ++i)
+		v[i] = irr::video::S3DVertex(cx + corner[i][0] * cs - corner[i][1] * sn, cy + corner[i][0] * sn + corner[i][1] * cs,
+			z, 0, 0, 1, color, uv[i][0], uv[i][1]);
+	DrawFourTextured(driver, camera, texture, v, 4, matManager.iRectangle, 2);
+}
 
 // Bot Theater, four players: holograms, seen from straight above. Each face-up card in a Monster
 // Zone or a Spell & Trap / Pendulum Zone (not the Field Zone) has its art over it, upright, a
@@ -1912,18 +1926,9 @@ void Game::DrawHolograms4() {
 				dField.GetCardLocation4(c, &t, &r);
 				// just above the cards on the field (0.02), well below the hands (0.5)
 				irr::video::SColor tint((irr::u32)(alpha * 255), 255, 255, 255);
-				if(ClientField::Square()) {
-					// Speed Square: turned so its bottom faces its controller's edge of the field
-					float turn = ClientField::FourSideAngle(c->controler);
-					float cs = std::cos(turn), sn = std::sin(turn);
-					const float corner[4][2] = { { -HALF, -HALF }, { HALF, -HALF }, { -HALF, HALF }, { HALF, HALF } };
-					const float uv[4][2] = { { u0, v0 }, { u1, v0 }, { u0, v1 }, { u1, v1 } };
-					irr::video::S3DVertex v[4];
-					for(int i = 0; i < 4; ++i)
-						v[i] = irr::video::S3DVertex(t.X + corner[i][0] * cs - corner[i][1] * sn, t.Y + corner[i][0] * sn + corner[i][1] * cs,
-							0.05f, 0, 0, 1, tint, uv[i][0], uv[i][1]);
-					DrawFourTextured(driver, camera, art, v, 4, matManager.iRectangle, 2);
-				} else
+				if(ClientField::Square())	// Speed Square: turned so its bottom faces its controller's edge of the field
+					DrawFourPictureTurned(driver, camera, art, t.X, t.Y, HALF, ClientField::FourSideAngle(c->controler), tint, u0, v0, u1, v1, 0.05f);
+				else
 					DrawFourPicture(driver, camera, art, t.X - HALF, t.Y - HALF, t.X + HALF, t.Y + HALF, tint, u0, v0, u1, v1, 0.05f);
 			}
 		}
@@ -2064,8 +2069,11 @@ void Game::DrawMisc4() {
 		int seat = (side + dInfo.viewSeat) % 4;
 		float cx, cy;	// the corner square: (-4, -4) in the side's own frame (Speed Square (-3, -3))
 		ClientField::FourGridPoint(side, ClientField::FourCornerA(), ClientField::FourCornerA(), &cx, &cy);
-		DrawFourPicture(driver, camera, imageManager.tAvatar[seat], cx - 0.55f, cy - 0.55f, cx + 0.55f, cy + 0.55f,
-			out ? irr::video::SColor(255, 90, 90, 90) : irr::video::SColor(255, 255, 255, 255));
+		irr::video::SColor portrait_tint = out ? irr::video::SColor(255, 90, 90, 90) : irr::video::SColor(255, 255, 255, 255);
+		if(ClientField::Square())	// Speed Square: the picture faces the way its player's cards do
+			DrawFourPictureTurned(driver, camera, imageManager.tAvatar[seat], cx, cy, 0.55f, ClientField::FourSideAngle(side), portrait_tint);
+		else
+			DrawFourPicture(driver, camera, imageManager.tAvatar[seat], cx - 0.55f, cy - 0.55f, cx + 0.55f, cy + 0.55f, portrait_tint);
 		auto p0 = FourScreen(smgr, camera, cx - 0.55f, cy - 0.55f), p1 = FourScreen(smgr, camera, cx + 0.55f, cy + 0.55f);
 		irr::core::recti portrait(p0, p1);
 		portrait.repair();
