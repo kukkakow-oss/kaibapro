@@ -95,7 +95,11 @@ Points, hand, Deck and Extra Deck. On the `four-player` branch, with the four-pl
   their zones. A player who's out is greyed and their fan is gone.
 - **Direct attacks:** the attack arrow points at the portrait of the player being attacked.
 - **Speech bubbles** as in five-a-side: one speaker place per team, beside the field, and the
-  lines follow the tag-duel rules (SPEECH_BUBBLES.md).
+  lines follow the tag-duel rules (SPEECH_BUBBLES.md). Every player who's knocked out says a
+  defeat line as they go out; the host pauses 2.5 seconds after each knock-out (1.2 in other
+  four-player rooms) so each line can be read.
+- **No decision delay:** the bots ignore the pause before each decision (the bot script's
+  `--delay`) in 3 a side rooms, since six players' turns take long enough.
 - The turn counter is where five-a-side's is, left of the far half of the field. The Deck and
   Extra Deck counts shown are the team's (its members' added together).
 - Replays: the replay records all six names, decks and starting LP (replay flag `REPLAY_SIX`,
