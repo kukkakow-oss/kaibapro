@@ -43,7 +43,9 @@ mkdir -p run/res && cd run && ln -s /path/to/script script
 python3 ../summary.py ../out.txt
 ```
 
-Arguments: `harness CARDS_CDB DECK_FILE [first] [count] [jobs] [-v] [-t SECONDS] [-turns N] [-replay DIR]`.
+Arguments: `harness CARDS_CDB DECK_FILE [first] [count] [jobs] [-v] [-t SECONDS] [-turns N] [-replay DIR] [-lp N] [-hand N] [-draw N]`.
+`-lp`, `-hand` and `-draw` set the starting LP, the starting hand and the cards a draw (default
+8000, 5 and 1).
 `-v` prints every message and answer for one duel, to replay a problem duel by its number
 (add the environment variable `HARNESS_HEX=1` to print the raw messages too).
 `-replay DIR` also saves each duel as `DIR/duel_NUMBER.yrp`, a replay the game can play (put it
@@ -78,6 +80,21 @@ was offered (`attack-column`), or a card was placed outside the playing members'
 (`monster-column`, `spell-column`). Make ten-deck lines by joining five two-deck lines:
 `paste -d'|' - - - - - < decks.txt > decks10.txt` (recording isn't supported for these yet).
 
+A deck line with six decks is played as a 3 a side duel (two teams of three; see
+THREE_A_SIDE.md): decks 1-3 are the first team's right, centre and left players, decks 4-6 the
+other team's. The note adds `three aN dN fN tN xA/P pR/C/L`: attacks checked, direct attacks,
+field states checked, Tribute choices checked, chain links that looked at an opponent's hand,
+Deck or Extra Deck aimed at the player across (A) out of all such links (P), and Pendulum
+Summons by right, centre and left players. `THREEBUG:...` names a rule broken: `turn-order`,
+`early-attack` (before all six have had a turn), `attacker-not-turn-player`, `direct-not-open`
+or `direct-choice-not-open` (a direct attack on a player with a monster in one of their three
+Monster Zones), `monster-zone-missing` / `szone-missing` (a card in a zone its controller doesn't
+have, or two cards in one place), `tribute-teammate` / `tribute-opponent`, `opponent-choice` /
+`four-player-option` (a wrong player offered), `centre-out` / `team-out-with-centre-in` (a team
+not out with its centre player, or out without), `win`. Make six-deck lines by joining three
+two-deck lines: `paste -d'|' - - - < decks.txt > decks6.txt`. With `HARNESS_ACROSS=1` each link
+not aimed across is printed (`NOTACROSS`).
+
 Each duel runs in a fresh process with address randomisation turned off, so it plays out the same
 way every time. Each result line is
 `R duel seed outcome winner reason turns answers retries fingerprint note`, where the fingerprint
@@ -88,7 +105,8 @@ is 0 finished, 1 turn limit, 2 answer limit, 3 stuck (the engine refused every a
 
 ## Network bot (testing the game's host)
 
-`-net` plays one duel in a room hosted by the game (single duel, tag or free-for-all) as a bot
+`-net` plays one duel in a room hosted by the game (single duel, tag, free-for-all, five-a-side
+or 3 a side) as a bot
 that answers at random, the same way as above, so the host's side of the game can be tested
 without WindBot:
 
@@ -96,7 +114,7 @@ without WindBot:
 harness CARDS_CDB DECK_FILE -net HOST PORT NAME LINE INDEX [-seed N] [-save FILE] [-t SECONDS] [-v]
 ```
 
-It joins the room at `HOST:PORT` as `NAME`, sends deck `INDEX` (0-3) of line `LINE` of
+It joins the room at `HOST:PORT` as `NAME`, sends deck `INDEX` (counting from 0) of line `LINE` of
 `DECK_FILE`, gets ready, and plays until the duel ends (rock-paper-scissors and going first
 are chosen at random). `-save FILE` keeps the replay the host sends at the end. It prints one
 line at the end:

@@ -219,3 +219,17 @@ exactly as before). Teammates aren't opponents:
   direct attack or attack-target choice is aimed at a teammate, no teammate is offered as the
   opponent, and a finished duel leaves only the winner's team. 2,000 random team matches: no
   failures; two-player and free-for-all duels give the same fingerprints as before.
+
+## Six players (3 a side)
+
+`set_player_count(duel, 6)` makes a six-player duel: two teams of three on one field
+(THREE_A_SIDE.md has the rules and the code names). What changed for everyone:
+- `MAX_PLAYERS` is 6, so the engine's special players moved: `PLAYER_NONE` 8, `PLAYER_SELFDES` 9,
+  `PLAYER_ALL` 10 (12 player slots), and "no winner yet" is `WIN_UNSET` (0xff) instead of 5. In
+  messages to the client and to scripts, duels of up to four players still get the old numbers
+  (`message_player`: NONE 2 or 4, ALL 3 or 6, SELFDES 5), so their messages and fingerprints are
+  unchanged; six-player messages carry the engine's own numbers.
+- The seats a monster may attack (`ss_allowed` in `get_attack_target` and the direct-attack
+  list, narrowed only on the Speed Square field) start as all six (0x3f, was 0xf).
+- Two-player, free-for-all, team, Speed Square, Vaylantz and five-a-side regression sets
+  (`tools/duel_harness`) give the same fingerprints as before the change.

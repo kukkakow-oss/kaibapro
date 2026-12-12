@@ -18,6 +18,8 @@ one line at a time:
   (FOUR_PLAYER.md).
 - **Five-a-side:** one place per team, beside the field, with the speaker's name and picture
   (FIVE_A_SIDE.md).
+- **3 a side:** as five-a-side, one place per team (THREE_A_SIDE.md); the lines follow the tag
+  rules below.
 
 **What the bots say.** A summon line whenever they summon a monster, an attack line whenever
 they declare an attack ("welcome" for a direct attack, "attack" for an attack on a monster),
@@ -85,6 +87,13 @@ picked at random.
 - **At the end of a tag duel** only two players speak, one each side: the player whose turn it
   is (for their team) and, from the other team, the player on the other side of the screen
   (WindBot's `TagEndSpeaker`).
+- **3 a side** uses the tag rules: the turn lines are handed over between teammates (a player
+  who passes the turn to a teammate says an "endturn" line, one who takes it over from a
+  teammate a "newturn" line); {3} is a teammate (the centre player's is their team's right
+  player, a side player's the centre player); the opponent a line names is the player straight
+  across; a side player knocked out while their team plays on says the
+  knocked-out line; and at the end two players speak, the player whose turn it is and the player
+  straight across from them, the winner a victory line and the loser a defeat line.
 
 If `Dialogs/4ffa.json` has a mistake (a missing comma, or a `"` inside a line: write it as `\"`
 or use `'`), the bots still follow these rules but use the standard WindBot lines, and each

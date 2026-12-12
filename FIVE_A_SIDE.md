@@ -65,6 +65,8 @@ four-player WindBot.
   and a victory or defeat line waits a moment for it), so two players talk at once only when
   they're on different teams (SPEECH_BUBBLES.md). Before the duel, in the lobby, chat shows as usual.
 - Field Spells show as in two-player duels.
+- **Direct attacks:** the attack arrow points at the portrait of the other team's player straight
+  across from the player taking the turn (the one whose column the attacker is in).
 - Replays: the replay records all ten names and decks (replay flag `REPLAY_FIVE`, 0x80), and
   plays back with the same display, turn frame and column wash included. The Swap button turns
   the field round (the rows of portraits, the bars and the speakers swap with their teams).
@@ -78,7 +80,8 @@ four-player WindBot.
   is announced as the new player's. Draw on turn 1, first attacks on turn 11, attack targets
   limited to the attacker's column.
 - Display: `Game::SetFieldView` (where the field goes), `DrawFivePortraits` (drawn before the
-  cards), `DrawFiveBars`, `DrawFiveSpeakers` and the `FIVE_*` layout in `gframe/game.h`.
+  cards; it sets a 3D transform first, so that Irrlicht's OpenGL driver sets up its 2D view again
+  and the pictures show), `BoardPointUnder` (the board point under a portrait, for the arrow), `DrawFiveBars`, `DrawFiveSpeakers` and the `FIVE_*` layout in `gframe/game.h`.
 - Host (`gframe/five_duel.cpp`, `MODE_FIVE` = 4): ten seats. Lobby positions skip 7 (which
   means a spectator), so seats 0-9 are positions 0-6 and 8-10. MSG_START is a tag duel's, then
   the receiver's member number and the lobby seat of each side's members (see
