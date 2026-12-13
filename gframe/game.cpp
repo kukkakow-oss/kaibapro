@@ -329,6 +329,7 @@ bool Game::Initialize() {
 	cbMatchMode->addItem(L"4-player: Speed Square");
 	cbMatchMode->addItem(L"Five-a-side (10 players)");
 	cbMatchMode->addItem(L"3 a side (6 players)");	// MODE_THREE
+	cbMatchMode->addItem(L"Solo/group tournament");	// BotTheater::MODE_SOLO_GROUP: one-on-one, 1v3 and 3 a side rooms
 	env->addStaticText(dataManager.GetSysString(1237), irr::core::rect<irr::s32>(20, 120, 320, 140), false, false, wCreateHost);
 	myswprintf(strbuf, L"%d", 180);
 	ebTimeLimit = env->addEditBox(strbuf, irr::core::rect<irr::s32>(140, 115, 220, 140), true, wCreateHost);

@@ -136,6 +136,15 @@ Tick Tournament in the host window with Duel Mode set to one of these (the bot s
   number of solos, with as many trios (`--trios` for another number). Every solo plays every
   trio once; each round the solos move on to the next trio. The solos and the trios each have
   a table (wins, then fewer losses, then the wins of the teams beaten).
+- **Solo/group tournament** (its own Duel Mode item, always a tournament, always single
+  elimination). Each entrant is a solo deck and a group (a team of three), so 2 entrants make
+  8 decks (1-16 entrants). The first round is all 1v3: each solo against a group. After that the
+  winners meet in an ordinary single-elimination bracket (with byes in the second round when
+  the number of entrants isn't a power of two), and each match is played in the room its
+  pairing needs: two solos play a one-on-one duel, two groups a 3 a side duel (THREE_A_SIDE.md),
+  and a solo and a group a 1v3. The script writes the room the next match needs to
+  `bot_theater_next_room.txt` (`duel`, `1v3` or `3v3`; no file means a new tournament, which
+  starts with a 1v3 room), and each Host sets up that room. It isn't one of Let it roll's modes.
 - A tournament carries on in rooms of its own format: change Duel Mode back to it, or start
   a new one. Random and 1v1v2 rooms have no tournaments.
 - For each match the script writes `bot_theater_match.txt` (the format and the teams, by bot

@@ -98,8 +98,10 @@ Points, hand, Deck and Extra Deck. On the `four-player` branch, with the four-pl
   lines follow the tag-duel rules (SPEECH_BUBBLES.md). A side player knocked out mid-duel says
   a defeat line as they go out; when a centre player is knocked out, only the centre player says
   one for the team.
-- **No decision delay:** the bots ignore the pause before each decision (the bot script's
-  `--delay`) in 3 a side rooms, since six players' turns take long enough.
+- **Shorter decision delay:** the bots pause half as long before each decision (the bot
+  script's `--delay`) in 3 a side rooms, since six players' turns take long enough.
+- **Solo/group tournaments** play their group-against-group matches as 3 a side duels
+  (FOUR_PLAYER.md, Tournaments).
 - The turn counter is where five-a-side's is, left of the far half of the field. The Deck and
   Extra Deck counts shown are the team's (its members' added together).
 - Replays: the replay records all six names, decks and starting LP (replay flag `REPLAY_SIX`,

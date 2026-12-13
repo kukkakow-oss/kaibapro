@@ -199,7 +199,7 @@ void DuelClient::ClientEvent(bufferevent* bev, short events, void* ctx) {
 				BufferIO::CopyCharArray(mainGame->ebServerName->getText(), cscg.name);
 				BufferIO::CopyCharArray(mainGame->ebServerPass->getText(), cscg.pass);
 				cscg.info.rule = mainGame->cbRule->getSelected();
-				cscg.info.mode = BotTheater::ModeOfListItem(mainGame->cbMatchMode->getSelected());	// Bot Theater: the list has the four-player formats
+				cscg.info.mode = botTheater.RoomMode(BotTheater::ModeOfListItem(mainGame->cbMatchMode->getSelected()));	// Bot Theater: the list has the four-player formats (and solo/group tournaments)
 				cscg.info.start_hand = std::wcstol(mainGame->ebStartHand->getText(),nullptr,10);
 				cscg.info.start_lp = std::wcstol(mainGame->ebStartLP->getText(),nullptr,10);
 				cscg.info.draw_count = std::wcstol(mainGame->ebDrawCount->getText(),nullptr,10);

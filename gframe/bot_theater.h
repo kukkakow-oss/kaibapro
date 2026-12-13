@@ -89,10 +89,15 @@ public:
 	bool RevealHands() const { return active && reveal_hands; }
 	bool HologramsFour() const;	// four players: holograms shown (live bot rooms and replays)
 	int FfaFormat() const;	// the four-player format of the room being hosted (-1 random)
+	// Solo/group tournaments: a Duel Mode list item, not a room mode. Each match is played in
+	// the room its pairing needs (one-on-one, 1v3 or 3 a side; the bot script says which, in
+	// bot_theater_next_room.txt). RoomMode gives the mode to host for a list item's mode.
+	static constexpr int MODE_SOLO_GROUP = 0x10;
+	int RoomMode(int list_mode) const { return list_mode == MODE_SOLO_GROUP ? solo_group_mode : list_mode; }
 	bool SpectatingBotRoom() const;	// (public: the duel code shows speech bubbles in bot rooms)
 	// The host window's Duel Mode list: Single, Match, Tag, then the four-player formats (random,
 	// free-for-all, 2v2, 1v1v2, 1v3, Speed Square: all MODE_FOUR), then Five-a-side, then 3 a side
-	// (MODE_THREE). The room mode of an item
+	// (MODE_THREE), then Solo/group tournament (MODE_SOLO_GROUP). The room mode of an item
 	// (and, for four players, its format: -1 random, 0-3 as ffa_format), and the item for a mode.
 	static int ModeOfListItem(int item, int* four_format = nullptr);
 	static int ListItemOfMode(int mode, int four_format);
@@ -172,6 +177,9 @@ private:
 	bool room_is_four = false;	// a four-player free-for-all room
 	bool room_is_five = false;	// a five-a-side room (ten players)
 	bool room_is_three = false;	// a three-a-side room (six players)
+	bool room_is_solo_group = false;	// a match of a solo/group tournament
+	int solo_group_mode = 3;	// and the room it's played in (MODE_SINGLE, MODE_FOUR (3) for 1v3, MODE_THREE)
+	int NextSoloGroupRoom() const;	// the room the next solo/group match needs (from the bot script)
 	std::wstring room_password;
 	int info_owner = -1;	// whose action the info window shows: 0 = bottom player, 1 = top
 	unsigned int pending_info_code = 0;	// card for the info window, shown by the next frame (GUI lock)

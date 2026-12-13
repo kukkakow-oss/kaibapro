@@ -204,7 +204,7 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "# Room settings. These are saved automatically whenever you host,\n");
 	std::fprintf(fp, "# so the easiest way to change them is in the game's host window.\n");
 	std::fprintf(fp, "# mode: 0 = single duel, 1 = match, 2 = tag duel, 3 = free-for-all (4 players), 4 = five-a-side (10 players),\n");
-	std::fprintf(fp, "#       5 = 3 a side (6 players)\n");
+	std::fprintf(fp, "#       5 = 3 a side (6 players), 16 = solo/group tournament (one-on-one, 1v3 and 3 a side rooms)\n");
 	std::fprintf(fp, "# allowed_cards: 0 = OCG, 1 = TCG, 2 = TCG/OCG, 3 = Custom, 4 = No Exclusive, 5 = All Cards\n");
 	std::fprintf(fp, "# duel_rule: 1-3 = Master Rules 1-3, 4 = New Master Rules, 5 = Master Rules 2020\n");
 	std::fprintf(fp, "# time_limit: seconds per player, 0 = no limit\n");
@@ -229,7 +229,10 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "# through (entrants = decks, 5-64); 2v2 = fixed teams of two (entrants = teams); 1v3 =\n");
 	std::fprintf(fp, "# always round robin, each solo deck against each fixed team of three (entrants = how\n");
 	std::fprintf(fp, "# many solos, and as many trios); Speed Square as free-for-all. There are no random or\n");
-	std::fprintf(fp, "# 1v1v2 tournaments.\n");
+	std::fprintf(fp, "# 1v1v2 tournaments. Solo/group tournaments (mode 16) are always single elimination:\n");
+	std::fprintf(fp, "# each entrant is a solo deck and a team of three (entrants 1-16); the first round is\n");
+	std::fprintf(fp, "# all 1v3, then two solos play a one-on-one duel, two teams a 3 a side duel, and a solo\n");
+	std::fprintf(fp, "# and a team a 1v3.\n");
 	std::fprintf(fp, "tournament = %d\n", tournament ? 1 : 0);
 	std::fprintf(fp, "tournament_entrants = %d\n", tournament_entrants);
 	std::fprintf(fp, "tournament_format = %s\n", tournament_format == 1 ? "roundrobin" : "single");
@@ -293,12 +296,14 @@ void BotTheater::ApplyToHostWindow() {
 		ebEntrants = env->addEditBox(L"8", irr::core::rect<irr::s32>(310, 265, 370, 290), true, mainGame->wCreateHost);
 		ebEntrants->setTextAlignment(irr::gui::EGUIA_CENTER, irr::gui::EGUIA_CENTER);
 		ebEntrants->setToolTipText(L"Entrants in a new tournament: players (one-on-one), teams (tag, 2v2), decks "
-			L"(free-for-all, at least 5) or, for 1v3, how many solo decks (with as many teams of three).");
+			L"(free-for-all, at least 5) or, for 1v3, how many solo decks (with as many teams of three). In a "
+			L"solo/group tournament each entrant is a solo deck and a team of three (2 entrants: 8 decks).");
 		cbFormat = env->addComboBox(irr::core::rect<irr::s32>(240, 295, 370, 320), mainGame->wCreateHost);
 		cbFormat->addItem(L"Single elimination");
 		cbFormat->addItem(L"Round robin");
 		cbFormat->setToolTipText(L"4-player rooms: free-for-all tournaments always go four decks a duel with the winners "
-			L"going through, and 1v3 tournaments are always round robin (each solo deck plays each team of three).");
+			L"going through, and 1v3 tournaments are always round robin (each solo deck plays each team of three). "
+			L"Solo/group tournaments are always single elimination.");
 	}
 	chkTournament->setChecked(tournament);
 	{
@@ -396,7 +401,27 @@ static const RollMode roll_modes[BotTheater::ROLL_MODES] = {
 int BotTheater::FfaFormat() const {
 	if(roll_room && roll_mode >= 1 && roll_mode <= ROLL_MODES)
 		return roll_modes[roll_mode - 1].four_format;
+	if(room_is_solo_group)
+		return 3;	// a solo/group tournament's four-player rooms are 1v3
 	return ffa_format;
+}
+
+// Solo/group tournaments: the bot script writes the room the next match needs here whenever it
+// saves the tournament (and removes the file once the tournament is over). No file: a new
+// tournament, whose first round is all 1v3.
+static const char* NEXT_ROOM_FILE = "bot_theater_next_room.txt";
+int BotTheater::NextSoloGroupRoom() const {
+	FILE* fp = std::fopen(NEXT_ROOM_FILE, "r");
+	if(!fp)
+		return MODE_FOUR;
+	char word[16] = {};
+	int got = std::fscanf(fp, "%15s", word);
+	std::fclose(fp);
+	if(got == 1 && std::strcmp(word, "duel") == 0)
+		return MODE_SINGLE;
+	if(got == 1 && std::strcmp(word, "3v3") == 0)
+		return MODE_THREE;
+	return MODE_FOUR;
 }
 
 std::wstring BotTheater::RollModeTitle(int roll) const {
@@ -463,6 +488,8 @@ int BotTheater::ModeOfListItem(int item, int* four_format) {
 		return MODE_FIVE;
 	if(item == 10)
 		return MODE_THREE;
+	if(item == 11)
+		return MODE_SOLO_GROUP;
 	return item;
 }
 
@@ -473,6 +500,8 @@ int BotTheater::ListItemOfMode(int mode, int four_format) {
 		return 9;
 	if(mode == MODE_THREE)
 		return 10;
+	if(mode == MODE_SOLO_GROUP)
+		return 11;
 	return mode;
 }
 
@@ -485,6 +514,7 @@ void BotTheater::OnHostConfirm() {
 	tour_state = TOUR_IDLE;
 	panel_lines.clear();
 	roll_room = false;
+	room_is_solo_group = false;
 	if(!enabled)
 		return;
 	room_port = mainGame->gameConf.serverport;
@@ -517,6 +547,20 @@ void BotTheater::OnHostConfirm() {
 	}
 	ReadFromHostWindow();
 	Save();
+	if(mode == MODE_SOLO_GROUP) {
+		// Solo/group tournament: host the room the next match needs. Always a tournament.
+		room_is_solo_group = true;
+		solo_group_mode = NextSoloGroupRoom();
+		room_is_tag = false;
+		room_is_four = (solo_group_mode == MODE_FOUR);
+		room_is_five = false;
+		room_is_three = (solo_group_mode == MODE_THREE);
+		room_password = password;
+		room_is_tournament = true;
+		if(!tournament)
+			mainGame->AddChatMsg(L"Bot Theater: a solo/group tournament is always played as a tournament.", 8);
+		return;
+	}
 	room_is_tag = (mode == MODE_TAG);
 	room_is_four = (mode == MODE_FOUR);
 	room_is_five = (mode == MODE_FIVE);
@@ -1561,9 +1605,11 @@ bool BotTheater::LaunchBots(std::wstring& error) {
 		args += L" --five";	// ten bots for five-a-side
 	if(room_is_three)
 		args += L" --three";	// six bots for three-a-side (tournaments: fixed teams of three)
+	if(room_is_solo_group)
+		args += L" --solo-group";	// a solo/group tournament's match (the room flags above say which kind)
 	if(!room_password.empty())
 		args += L" --password \"" + room_password + L"\"";
-	int entrants = tournament_entrants, format = tournament_format, four = ffa_format;
+	int entrants = tournament_entrants, format = tournament_format, four = FfaFormat();
 	if(roll_room) {
 		const RollMode& r = roll_modes[std::max(1, std::min(ROLL_MODES, roll_mode)) - 1];
 		entrants = r.entrants;
