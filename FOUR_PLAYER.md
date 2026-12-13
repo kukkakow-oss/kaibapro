@@ -144,7 +144,8 @@ Tick Tournament in the host window with Duel Mode set to one of these (the bot s
   pairing needs: two solos play a one-on-one duel, two groups a 3 a side duel (THREE_A_SIDE.md),
   and a solo and a group a 1v3. The script writes the room the next match needs to
   `bot_theater_next_room.txt` (`duel`, `1v3` or `3v3`; no file means a new tournament, which
-  starts with a 1v3 room), and each Host sets up that room. It isn't one of Let it roll's modes.
+  starts with a 1v3 room), and each Host sets up that room. Let it roll has it as its eleventh
+  mode (LET_IT_ROLL.md).
 - A tournament carries on in rooms of its own format: change Duel Mode back to it, or start
   a new one. Random and 1v1v2 rooms have no tournaments.
 - For each match the script writes `bot_theater_match.txt` (the format and the teams, by bot

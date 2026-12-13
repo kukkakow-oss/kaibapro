@@ -237,9 +237,9 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "tournament_entrants = %d\n", tournament_entrants);
 	std::fprintf(fp, "tournament_format = %s\n", tournament_format == 1 ? "roundrobin" : "single");
 	std::fprintf(fp, "tournament_pause = %d\n", tournament_pause);
-	std::fprintf(fp, "# Let it roll (also set in the host window): each room plays a random one of nine\n");
+	std::fprintf(fp, "# Let it roll (also set in the host window): each room plays a random one of eleven\n");
 	std::fprintf(fp, "# modes with fixed settings, and when it's over the next one starts by itself.\n");
-	std::fprintf(fp, "# let_it_roll_mode is the mode being played (1-9, 0 = none yet) and let_it_roll_fresh\n");
+	std::fprintf(fp, "# let_it_roll_mode is the mode being played (1-11, 0 = none yet) and let_it_roll_fresh\n");
 	std::fprintf(fp, "# says its first room hasn't started; both are kept so a paused roll carries on.\n");
 	std::fprintf(fp, "let_it_roll = %d\n", let_it_roll ? 1 : 0);
 	std::fprintf(fp, "let_it_roll_mode = %d\n", roll_mode);
@@ -279,9 +279,9 @@ void BotTheater::ApplyToHostWindow() {
 		// right of Time Limit
 		chkLetItRoll = mainGame->env->addCheckBox(false, irr::core::rect<irr::s32>(232, 117, 372, 137),
 			mainGame->wCreateHost, -1, L"Let it roll");
-		chkLetItRoll->setToolTipText(L"Let it roll: each room plays a random one of ten modes (single, match and tag "
+		chkLetItRoll->setToolTipText(L"Let it roll: each room plays a random one of eleven modes (single, match and tag "
 			L"tournaments, 4-player free-for-all, 2v2 and 1v3 tournaments, a 1v1v2 duel, a five-a-side duel, a Speed Square "
-			L"tournament, a 3 a side tournament) with its own settings, and when it's over the next one starts by itself. "
+			L"tournament, a 3 a side tournament, a solo/group tournament) with its own settings, and when it's over the next one starts by itself. "
 			L"Ticking it puts away the current tournament.");
 	}
 	chkLetItRoll->setChecked(let_it_roll);
@@ -375,7 +375,7 @@ void BotTheater::ReadFromHostWindow() {
 
 constexpr int BotTheater::ROLL_MODES;	// (std::min and std::max take it by reference)
 
-// Let it roll's ten modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
+// Let it roll's eleven modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
 // Master Rules 2020, decks not checked but shuffled, 1 card a draw, tag duels with split zones
 // and clockwise turns, room name "Game", no password.
 struct RollMode {
@@ -396,13 +396,24 @@ static const RollMode roll_modes[BotTheater::ROLL_MODES] = {
 	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0 },
 	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0 },
 	{ L"3 a side tournament", L"8 teams of three (24 decks), single elimination; centre players start with double LP", MODE_THREE, -1, 3000, 0, 8, 0 },
+	// Solo/group: each match as Let it roll's single duel (1), 1v3 (7) or 3 a side (10) tournament
+	// would play it (see SoloGroupRollHand), but with this LP: 4000 for a 1v3's solo and 1000 each
+	// for its team, 4000 for a 3 a side centre player.
+	{ L"Solo/group tournament", L"4 entrants, each a solo and a team of three (16 decks): 1v3s, then 1v1, 1v3 or 3 a side",
+		BotTheater::MODE_SOLO_GROUP, -1, 2000, 0, 4, 0 },
 };
+static const int ROLL_SINGLE = 0, ROLL_ONE_V_THREE = 6, ROLL_THREE = 9;	// (indexes into roll_modes)
+
+// Let it roll's solo/group tournament: the starting hand of the mode whose rules the room follows.
+static int SoloGroupRollHand(int room_mode) {
+	return roll_modes[room_mode == MODE_SINGLE ? ROLL_SINGLE : room_mode == MODE_THREE ? ROLL_THREE : ROLL_ONE_V_THREE].hand;
+}
 
 int BotTheater::FfaFormat() const {
-	if(roll_room && roll_mode >= 1 && roll_mode <= ROLL_MODES)
-		return roll_modes[roll_mode - 1].four_format;
 	if(room_is_solo_group)
 		return 3;	// a solo/group tournament's four-player rooms are 1v3
+	if(roll_room && roll_mode >= 1 && roll_mode <= ROLL_MODES)
+		return roll_modes[roll_mode - 1].four_format;
 	return ffa_format;
 }
 
@@ -467,7 +478,12 @@ void BotTheater::RollNextMode() {
 	panel_lines.push_back(std::wstring(L"Next up: ") + r.title);
 	panel_lines.push_back(r.detail);
 	wchar_t buf[96];
-	myswprintf(buf, L"Starting LP %d, starting hand %d", r.lp, r.hand);
+	if(r.mode == MODE_SOLO_GROUP) {
+		myswprintf(buf, L"Starting LP %d (1v3: solo %d, team %d each; 3 a side: centre %d)", r.lp, r.lp * 2, r.lp / 2, r.lp * 2);
+		panel_lines.push_back(buf);
+		myswprintf(buf, L"Starting hand %d (one-on-one: %d)", SoloGroupRollHand(MODE_FOUR), SoloGroupRollHand(MODE_SINGLE));
+	} else
+		myswprintf(buf, L"Starting LP %d, starting hand %d", r.lp, r.hand);
 	panel_lines.push_back(buf);
 	tour_state = TOUR_NEXT_MODE;
 	countdown_end = NowMs() + (unsigned long long)std::max(5, tournament_pause) * 1000;
@@ -537,6 +553,17 @@ void BotTheater::OnHostConfirm() {
 		room_is_three = (r.mode == MODE_THREE);
 		room_password.clear();
 		room_is_tournament = r.entrants > 0;
+		if(r.mode == MODE_SOLO_GROUP) {
+			// The room the next match needs (a fresh tournament starts with a 1v3, whatever an old
+			// one's file says: the script puts the old one away first), with that mode's hand.
+			room_is_solo_group = true;
+			solo_group_mode = roll_fresh ? MODE_FOUR : NextSoloGroupRoom();
+			room_is_four = (solo_group_mode == MODE_FOUR);
+			room_is_three = (solo_group_mode == MODE_THREE);
+			wchar_t hbuf[16];
+			myswprintf(hbuf, L"%d", SoloGroupRollHand(solo_group_mode));
+			mainGame->ebStartHand->setText(hbuf);
+		}
 		if(roll_fresh)
 			mainGame->AddChatMsg((std::wstring(L"Let it roll: ") + r.title + L" (" + r.detail + L")").c_str(), 8);
 		return;
@@ -1614,7 +1641,7 @@ bool BotTheater::LaunchBots(std::wstring& error) {
 		const RollMode& r = roll_modes[std::max(1, std::min(ROLL_MODES, roll_mode)) - 1];
 		entrants = r.entrants;
 		format = r.format;
-		four = r.four_format;
+		four = FfaFormat();
 		if(roll_fresh)
 			args += L" --fresh-tournament";	// a new mode: put the last tournament away, start a new one
 	}

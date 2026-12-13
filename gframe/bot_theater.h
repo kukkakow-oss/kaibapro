@@ -53,7 +53,7 @@ public:
 	// bot_theater.cpp) with shared settings; when it's over (its tournament, for tournament modes)
 	// the next mode is picked, shown for a moment and started. roll_mode is the mode being played
 	// (1-ROLL_MODES, 0 = none yet); roll_fresh = its first room still has to start (with a new tournament).
-	static constexpr int ROLL_MODES = 10;
+	static constexpr int ROLL_MODES = 11;
 	bool let_it_roll = false;
 	int roll_mode = 0;
 	bool roll_fresh = true;
