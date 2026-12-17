@@ -85,7 +85,11 @@ THREE_A_SIDE.md): decks 1-3 are the first team's right, centre and left players,
 other team's. The note adds `three aN dN fN tN xA/P pR/C/L`: attacks checked, direct attacks,
 field states checked, Tribute choices checked, chain links that looked at an opponent's hand,
 Deck or Extra Deck aimed at the player across (A) out of all such links (P), and Pendulum
-Summons by right, centre and left players. `THREEBUG:...` names a rule broken: `turn-order`,
+Summons by right, centre and left players, then `drA/B cC/D nE/F/G`: Draw Phase draws of the
+expected size and not (B: cards that change the draw), the same for centre players with a
+teammate out (who draw 1 more), and turns with 2 or more Normal Summons/Sets by a centre player
+with both teammates out (E) out of all their turns (F), and by anyone else (G: cards that allow
+more). `THREEBUG:...` names a rule broken: `turn-order`,
 `early-attack` (before all six have had a turn), `attacker-not-turn-player`, `direct-not-open`
 or `direct-choice-not-open` (a direct attack on a player with a monster in one of their three
 Monster Zones), `monster-zone-missing` / `szone-missing` (a card in a zone its controller doesn't

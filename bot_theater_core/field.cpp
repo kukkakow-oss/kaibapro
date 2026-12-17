@@ -289,6 +289,16 @@ bool field::is_opponent(int32_t p, int32_t q) const {
 bool field::is_teammate(int32_t p, int32_t q) const {
 	return p != q && is_player(p) && is_player(q) && player_team[p] == player_team[q];
 }
+int32_t field::trio_teammates_out(uint8_t p) const {
+	if(!three_a_side() || p >= 6 || trio_role(p) != 1)
+		return 0;
+	int32_t base = p / 3 * 3, out = 0;
+	if(!player[base].in_duel)
+		++out;
+	if(!player[base + 2].in_duel)
+		++out;
+	return out;
+}
 bool field::is_solo_vs_three(uint8_t p) const {
 	if(!(core.duel_options & DUEL_SOLO_HANDICAP) || player_count != 4 || p >= 4)
 		return false;
@@ -3101,6 +3111,8 @@ int32_t field::get_summon_count_limit(uint8_t playerid) {
 	}
 	if(is_solo_vs_three(playerid))
 		++count;	// Bot Theater: the player on their own in a 1v3 has 1 more Normal Summon/Set
+	if(trio_teammates_out(playerid) >= 2)
+		++count;	// Bot Theater: a three-a-side centre player left on their own, too
 	return count;
 }
 int32_t field::get_draw_count(uint8_t playerid) {
@@ -3120,6 +3132,8 @@ int32_t field::get_draw_count(uint8_t playerid) {
 	}
 	if(count > 0 && is_solo_vs_three(playerid))
 		++count;	// Bot Theater: the player on their own in a 1v3 draws 1 more card
+	if(count > 0 && trio_teammates_out(playerid) >= 1)
+		++count;	// Bot Theater: a three-a-side centre player who has lost a teammate (or both)
 	return count;
 }
 void field::get_ritual_material(uint8_t playerid, effect* peffect, card_set* material, uint8_t no_level) {

@@ -314,6 +314,16 @@ public:
 	int three_attack_checks = 0, three_field_checks = 0, three_tribute_checks = 0, three_direct = 0;
 	int three_across = 0, three_private = 0;
 	int three_pend[3]{};	// Pendulum Summons by the right, centre and left players	// chain links with deck/hand categories: aimed at the player across, all
+	// Draw Phase draws of the expected size and not (a centre player with a teammate out draws 1
+	// more: those counted apart), and a lone centre player's turns (both teammates out): all, and
+	// those with 2 or more Normal Summons/Sets (they may make 1 more); other turns with 2 or more
+	int three_draw_ok = 0, three_draw_bad = 0, three_bonus_ok = 0, three_bonus_bad = 0;
+	int three_lone_turns = 0, three_lone_double = 0, three_other_double = 0;
+	int teammates_out(int p) const {
+		if (p < 0 || p >= 6 || p % 3 != 1)
+			return 0;
+		return (in_duel[p / 3 * 3] ? 0 : 1) + (in_duel[p / 3 * 3 + 2] ? 0 : 1);
+	}
 	std::string three_errors;
 	void three_bug(const char* what) {
 		std::string tag = std::string(" THREEBUG:") + what;
@@ -323,7 +333,10 @@ public:
 	std::string three_note() const {
 		return " three a" + std::to_string(three_attack_checks) + " d" + std::to_string(three_direct) + " f" + std::to_string(three_field_checks)
 			+ " t" + std::to_string(three_tribute_checks) + " x" + std::to_string(three_across) + "/" + std::to_string(three_private)
-			+ " p" + std::to_string(three_pend[0]) + "/" + std::to_string(three_pend[1]) + "/" + std::to_string(three_pend[2]) + three_errors;
+			+ " p" + std::to_string(three_pend[0]) + "/" + std::to_string(three_pend[1]) + "/" + std::to_string(three_pend[2])
+			+ " dr" + std::to_string(three_draw_ok) + "/" + std::to_string(three_draw_bad)
+			+ " c" + std::to_string(three_bonus_ok) + "/" + std::to_string(three_bonus_bad)
+			+ " n" + std::to_string(three_lone_double) + "/" + std::to_string(three_lone_turns) + "/" + std::to_string(three_other_double) + three_errors;
 	}
 	static uint32_t three_zones(int p) {	// zone flags: Monster Zones bits 0-6, Spell/Trap Zones bits 8-13
 		static const uint32_t z[3] = { 0x58 | (0x3cu << 8), 0x0e | (0x2eu << 8), 0x23 | (0x27u << 8) };
@@ -472,6 +485,13 @@ private:
 	void end_turn_summons() {
 		if (solo >= 0 && normal_summons >= 2)
 			++(turn_player == solo ? solo_double : other_double);
+		if (three && res.turns > 0) {
+			bool lone = teammates_out(turn_player) == 2;
+			if (lone)
+				++three_lone_turns;
+			if (normal_summons >= 2)
+				++(lone ? three_lone_double : three_other_double);
+		}
 		normal_summons = 0;
 	}
 	int attacks_this_turn = 0;
@@ -1087,6 +1107,17 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 		case MSG_DRAW: {
 			int dp = r.u8(); count = r.u8(); r.skip(count * 4);
 			// the turn player's normal draw: the first draw of their Draw Phase
+			if (three && phase == 0x01 && dp == turn_player && !turn_drew) {
+				turn_drew = true;
+				int bonus = teammates_out(dp) >= 1 ? 1 : 0;
+				bool ok = count == g_opt.draw_count + bonus;
+				if (!ok)
+					log("draw-phase draw: player %d drew %d\n", dp, count);
+				if (bonus)
+					++(ok ? three_bonus_ok : three_bonus_bad);
+				else
+					++(ok ? three_draw_ok : three_draw_bad);
+			}
 			if (solo >= 0 && phase == 0x01 && dp == turn_player && !turn_drew) {
 				turn_drew = true;
 				bool ok = count == g_opt.draw_count + (dp == solo ? 1 : 0);

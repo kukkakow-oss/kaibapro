@@ -45,6 +45,10 @@ Points, hand, Deck and Extra Deck. On the `four-player` branch, with the four-pl
   has lost that player's Extra Monster Zone and Pendulum Scale (and can't Pendulum Summon). A
   team loses when its centre player is out, whether or not side players are left; the last
   team standing wins.
+- **A centre player who loses teammates:** with one teammate out, the centre player draws 1
+  more card in each of their Draw Phases (2 instead of 1, and 1 more than a card such as
+  Time-Tearing Morganite says); with both out, they also get 1 more Normal Summon or Set each
+  turn.
 - **Attacks.** Nobody attacks until all six players have had a turn (the first attack can come
   on turn 7). A monster may attack any of the other team's monsters, or any player still in on
   the other team whose three Monster Zones (their own part: two Main Monster Zones and an Extra
@@ -125,7 +129,8 @@ Points, hand, Deck and Extra Deck. On the `four-player` branch, with the four-pl
   member for `Card.GetControler`/`IsControler` (`pile_controler`). Looking at an opponent's
   hand, Deck or Extra Deck marks the effect (`note_private_access`) and its opponent becomes the
   player across. A team is out when its centre player is (MSG_PLAYER_OUT reason 3 for the
-  teammates). The option strings for picking a player are 1700-1705 (attack directly) and
+  teammates); `trio_teammates_out` gives a centre player who has lost teammates their extra draw
+  (`get_draw_count`) and Normal Summon (`get_summon_count_limit`). The option strings for picking a player are 1700-1705 (attack directly) and
   1706-1711 (choose an opponent). Players up to 4 are written to the client as before; six-player
   messages carry the engine's numbers.
 - Host (`gframe/four_duel.cpp` with six seats, `MODE_THREE` = 5): seating (tournament teams by

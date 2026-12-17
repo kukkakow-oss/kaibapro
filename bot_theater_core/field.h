@@ -508,6 +508,9 @@ public:
 	bool is_teammate(int32_t p, int32_t q) const;
 	// Bot Theater (DUEL_SOLO_HANDICAP): p is on their own against a team of the other three.
 	bool is_solo_vs_three(uint8_t p) const;
+	// Three-a-side: how many of a centre player's two teammates are out (0 for a side player).
+	// One out: the centre player draws 1 more card in the Draw Phase; both: also 1 more Normal Summon/Set.
+	int32_t trio_teammates_out(uint8_t p) const;
 	// For a range with "your" part s and "your opponent's" part o, seen from self: the part
 	// that applies to player q's cards. A teammate's cards are covered only by what both parts
 	// cover (an effect on all monsters on the field includes them; one on "your opponent's"
