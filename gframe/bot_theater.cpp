@@ -834,8 +834,17 @@ bool BotTheater::PortraitActive(int row, int column) const {
 	return tag_member[turn_player] == PortraitMember(side, column);
 }
 
-void BotTheater::DrawTurnHighlight(int left, int top, int right, int bottom) const {
-	irr::video::SColor gold(255, 255, 200, 40);
+irr::video::SColor BotTheater::SixPlayerColor(int local, irr::u32 alpha) {
+	int side = local / 3, role = local % 3;
+	// the near team faces up (its right player, role 0, on the screen's right), the far team down
+	int column = (side == 0) ? 2 - role : role;	// 0 left, 1 centre, 2 right
+	static const irr::u32 rgb[3][3] = { { 255, 205, 40 }, { 240, 55, 55 }, { 55, 135, 255 } };
+	if(local < 0 || local >= 6)
+		column = 0;
+	return irr::video::SColor(alpha, rgb[column][0], rgb[column][1], rgb[column][2]);
+}
+
+void BotTheater::DrawTurnHighlight(int left, int top, int right, int bottom, irr::video::SColor gold) const {
 	int t = std::max(2, (int)(3 * mainGame->xScale));
 	// The frame sits just outside the picture, so it isn't covered up. In split-zone tag duels
 	// it's cut off on the side of the field this player can't use, and only wraps the 3/5 of
@@ -868,6 +877,8 @@ void BotTheater::DrawInfoBorder() const {
 		return;
 	irr::video::SColor color = (info_owner == 0) ? irr::video::SColor(255, 40, 120, 255)
 		: irr::video::SColor(255, 230, 40, 40);
+	if(mainGame->dInfo.isSix)
+		color = SixPlayerColor(info_owner);	// three-a-side: the colour of the player who did it
 	irr::core::recti r = mainGame->wCardImg->getAbsolutePosition();
 	int thickness = std::max(2, (int)(3 * mainGame->xScale));
 	for(int i = 0; i < thickness; ++i) {
@@ -1097,6 +1108,7 @@ void BotTheater::DrawHolograms() {
 		irr::core::vector3df base;	// bottom centre of the art
 		irr::core::vector3df floor;	// spot on the card the beam comes from
 		float depth;				// distance from the camera
+		int player;					// three-a-side: the local player controlling the card (-1: cyan)
 	};
 	std::vector<HoloDraw> draws;
 	draws.reserve(holograms.size());
@@ -1173,6 +1185,7 @@ void BotTheater::DrawHolograms() {
 		irr::core::vector3df center = (zone[0].Pos + zone[1].Pos + zone[2].Pos + zone[3].Pos) / 4.0f;
 		HoloDraw d;
 		d.code = h.code;
+		d.player = (mainGame->dInfo.isSix && h.card) ? (int)h.card->controler : -1;
 		d.backrow = h.backrow;
 		d.alpha = alpha;
 		d.scale = scale;
@@ -1204,7 +1217,17 @@ void BotTheater::DrawHolograms() {
 		irr::core::vector3df tl = base - half + tall, tr = base + half + tall, bl = base - half, br = base + half;
 
 		auto a = [alpha](float f) { return (irr::u32)std::min(255.0f, std::max(0.0f, 255 * alpha * f)); };
-		irr::video::SColor cyanTop(a(0.15f), 80, 220, 255), cyanBottom(a(0.45f), 80, 220, 255);
+		// Cyan, or in three-a-side the colour of the player who controls the card (it follows
+		// the card when control changes).
+		irr::u32 hr = 80, hg = 220, hb = 255;		// beam and glow
+		irr::u32 er = 140, eg = 235, eb = 255;		// frame
+		irr::u32 tr_ = 215, tg = 245, tb = 255;	// tint over the art
+		if(d.player >= 0) {
+			irr::video::SColor c = SixPlayerColor(d.player);
+			hr = er = c.getRed(); hg = eg = c.getGreen(); hb = eb = c.getBlue();
+			tr_ = 255 - (255 - hr) * 15 / 100; tg = 255 - (255 - hg) * 15 / 100; tb = 255 - (255 - hb) * 15 / 100;
+		}
+		irr::video::SColor cyanTop(a(0.15f), hr, hg, hb), cyanBottom(a(0.45f), hr, hg, hb);
 
 		// Projector beam from the card to the bottom of the art.
 		mat.setTexture(0, tWhite);
@@ -1216,7 +1239,7 @@ void BotTheater::DrawHolograms() {
 		irr::core::vector3df gHalf = half * 1.25f, gExtra = up * (height * 0.125f);
 		mat.setTexture(0, tGlow);
 		driver->setMaterial(mat);
-		irr::video::SColor glow(a(0.55f), 80, 220, 255);
+		irr::video::SColor glow(a(0.55f), hr, hg, hb);
 		DrawQuad(driver, base - gHalf + tall + gExtra, base + gHalf + tall + gExtra, base - gHalf - gExtra, base + gHalf - gExtra, glow, glow);
 
 		// The art itself, slightly cyan-tinted.
@@ -1224,14 +1247,14 @@ void BotTheater::DrawHolograms() {
 		if(art) {
 			mat.setTexture(0, art);
 			driver->setMaterial(mat);
-			irr::video::SColor tint(a(1.0f), 215, 245, 255);
+			irr::video::SColor tint(a(1.0f), tr_, tg, tb);
 			DrawQuad(driver, tl, tr, bl, br, tint, tint, u1, v1, u2, v2);
 		}
 
 		// Thin bright frame.
 		mat.setTexture(0, tWhite);
 		driver->setMaterial(mat);
-		irr::video::SColor edge(a(0.9f), 140, 235, 255);
+		irr::video::SColor edge(a(0.9f), er, eg, eb);
 		float t = width * 0.015f;
 		irr::core::vector3df tx = right * t, ty = up * t;
 		DrawQuad(driver, tl, tr, tl - ty, tr - ty, edge, edge);			// top

@@ -132,6 +132,10 @@ public:
 	int TurnSide() const;	// side whose turn it is: 0 = bottom, 1 = top, -1 = none
 	int FiveTurnSide() const;	// five-a-side: the same, in replays too
 	bool SixTurnHighlight() const;	// three-a-side: the turn player's portrait and zones are marked (live and replays)
+	// Three-a-side: each player's colour, by where they sit on the screen (either team): yellow on
+	// the left, red in the centre, blue on the right. For the turn frame, the turn player's zones,
+	// holograms (by the card's controller) and the info window's border. `local`: 0-5.
+	static irr::video::SColor SixPlayerColor(int local, irr::u32 alpha = 255);
 	void DrawHolograms();
 	irr::video::ITexture* DuelBackground();	// background for the current duel (drawing code only)
 	bool HideFieldOverlay() const;			// a custom background is showing, so skip field2/field3.png
@@ -142,7 +146,8 @@ public:
 	// Where a point of the board (x, y, height z) appears in the game's usual base 1024x640 layout.
 	static void BoardPoint(float x, float y, float z, float& sx, float& sy);
 	void MapTopHandPoint(int& x, int& y) const;	// mouse position -> where the hand would normally be
-	void DrawTurnHighlight(int left, int top, int right, int bottom) const;
+	void DrawTurnHighlight(int left, int top, int right, int bottom,
+		irr::video::SColor color = irr::video::SColor(255, 255, 200, 40)) const;	// (gold)
 	void DrawTurnGlow();	// drawing code only: straight after the field, before any cards
 	// Four players: the glow round the turn player's hand, over this screen area (window
 	// pixels, the hand itself); drawing code only.

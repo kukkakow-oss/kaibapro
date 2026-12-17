@@ -91,8 +91,13 @@ Points, hand, Deck and Extra Deck. On the `four-player` branch, with the four-pl
 - **Hands** aren't laid out on the field: each player's hand is a fan of small face-down card
   backs behind their portrait (above it for the near team, below it for the far team), as many
   as the cards in the hand. A card shows on the field while it moves to or from a hand.
-- The player taking the turn has the gold frame round their portrait and a faint gold wash over
-  their zones. A player who's out is greyed and their fan is gone.
+- **Player colours**, by where a player sits on the screen (on either team): yellow for the
+  player on the left, red for the centre player, blue for the player on the right. The player
+  taking the turn has a frame round their portrait and a faint wash over their zones in their
+  colour; each hologram's beam, glow and frame are in the colour of the player who controls the
+  card (so the colour changes when control does); and the border round the card window at the
+  top left is in the colour of the player whose action it shows. After Swap the colours go by the
+  new places on the screen. A player who's out is greyed and their fan is gone.
 - **Direct attacks:** the attack arrow points at the portrait of the player being attacked.
 - **Speech bubbles** as in five-a-side: one speaker place per team, beside the field, and the
   lines follow the tag-duel rules (SPEECH_BUBBLES.md). A side player knocked out mid-duel says

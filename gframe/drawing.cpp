@@ -164,7 +164,8 @@ void Game::DrawBackGround() {
 	}
 	botTheater.DrawTurnGlow();	// Bot Theater: behind every card, hologram and piece of the interface
 	if(dInfo.isSix && dInfo.turn > 0 && botTheater.SixTurnHighlight()) {
-		// Bot Theater, three-a-side: a faint gold wash over the zones of the player taking the turn
+		// Bot Theater, three-a-side: a faint wash over the zones of the player taking the turn, in
+		// their colour
 		int local = LocalPlayer(dInfo.turn_player4);
 		if(local >= 0 && local < 6) {
 			int side = local / 3, role = local % 3;
@@ -175,11 +176,12 @@ void Game::DrawBackGround() {
 			m.ZWriteEnable = false;
 			m.MaterialType = irr::video::EMT_TRANSPARENT_VERTEX_ALPHA;
 			driver->setMaterial(m);
+			irr::video::SColor wash = BotTheater::SixPlayerColor(local, 0x40);
 			auto tint = [&](const irr::video::S3DVertex* quad) {
 				irr::video::S3DVertex v[4];
 				for(int i = 0; i < 4; ++i) {
 					v[i] = quad[i];
-					v[i].Color = 0x38ffd050;
+					v[i].Color = wash;
 				}
 				driver->drawVertexPrimitiveList(v, 4, matManager.iRectangle, 2);
 			};
@@ -1687,8 +1689,9 @@ void Game::DrawSixPortraits()
 				driver->draw2DRectangle(0x90000000, box);
 				driver->draw2DRectangleOutline(box, 0x60ffffff);
 			}
-			if (local == turn_local && !out)
-				botTheater.DrawTurnHighlight(box.UpperLeftCorner.X, box.UpperLeftCorner.Y, box.LowerRightCorner.X, box.LowerRightCorner.Y);
+			if (local == turn_local && !out)	// in the player's own colour
+				botTheater.DrawTurnHighlight(box.UpperLeftCorner.X, box.UpperLeftCorner.Y, box.LowerRightCorner.X, box.LowerRightCorner.Y,
+					BotTheater::SixPlayerColor(local));
 			// name (a strip across the bottom of the picture, as wide as the name needs, up to the
 			// space between pictures) and LP (a strip across the top)
 			const wchar_t* name = gameConf.hide_player_name ? L"[****]" : dInfo.names4[seat];
