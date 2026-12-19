@@ -29,12 +29,30 @@ bool field::check_response(size_t vector_size, int32_t min_len, int32_t max_len)
 	return true;
 }
 /**
-* Sorts the effects about to be listed for playerid and, in Speed Square, tells playerid's bot which
-* of them only summon and could be activated only thanks to the full-field rule with no zone at all
-* (HINT_BOT_FUTILE, data = the effect's index in the list).
+* Sorts the effects about to be listed for playerid, tells playerid's bot each one's categories
+* (HINT_BOT_STATS) and, in Speed Square, which of them only summon and could be activated only
+* thanks to the full-field rule with no zone at all (HINT_BOT_FUTILE, data = the effect's index in
+* the list).
 */
 void field::sort_select_chains(uint8_t playerid) {
 	std::sort(core.select_chains.begin(), core.select_chains.end(), chain::chain_operation_sort);
+	for(size_t i = 0; i < core.select_chains.size(); ++i) {
+		effect* peffect = core.select_chains[i].triggering_effect;
+		if(!peffect)
+			continue;
+		uint32_t cat = peffect->category;
+		uint32_t flags = BOT_STATS_SENT;
+		if(cat & CATEGORY_ATKCHANGE)
+			flags |= BOT_STATS_ATK;
+		if(cat & CATEGORY_DEFCHANGE)
+			flags |= BOT_STATS_DEF;
+		if(cat & ~(uint32_t)(CATEGORY_ATKCHANGE | CATEGORY_DEFCHANGE))
+			flags |= BOT_STATS_OTHER;
+		pduel->write_buffer8(MSG_HINT);
+		pduel->write_buffer8(HINT_BOT_STATS);
+		pduel->write_player(playerid);
+		pduel->write_buffer32((uint32_t)i | flags);
+	}
 	if(!speed_square())
 		return;
 	for(size_t i = 0; i < core.select_chains.size(); ++i) {

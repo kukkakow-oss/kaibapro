@@ -380,6 +380,15 @@ inline bool check_playerid(int32_t playerid) {
 // activated only because of the full-field rule, with no zone at all for what it summons (so all
 // of it would go to the GY); the bots leave those alone. The game ignores it.
 #define HINT_BOT_FUTILE			21
+// Bot Theater: sent to a player just before MSG_SELECT_IDLECMD, MSG_SELECT_BATTLECMD or
+// MSG_SELECT_CHAIN, once for each listed effect: data = its index in the list | BOT_STATS_* flags
+// from the effect's categories (as its script sets them). The bots use them to tell effects that
+// only change ATK/DEF (or have no category at all) from the rest. The game ignores it.
+#define HINT_BOT_STATS			22
+#define BOT_STATS_ATK			0x10000		// CATEGORY_ATKCHANGE
+#define BOT_STATS_DEF			0x20000		// CATEGORY_DEFCHANGE
+#define BOT_STATS_OTHER			0x40000		// any other category
+#define BOT_STATS_SENT			0x80000		// (always set)
 //
 #define CHINT_TURN				1
 #define CHINT_CARD				2

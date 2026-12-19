@@ -325,6 +325,23 @@ public:
 		return (in_duel[p / 3 * 3] ? 0 : 1) + (in_duel[p / 3 * 3 + 2] ? 0 : 1);
 	}
 	std::string three_errors;
+	// HINT_BOT_STATS: the indexes received since the last prompt (they must be 0, 1, 2... for each
+	// listed effect), effects seen that only change ATK/DEF, and prompts whose hints didn't match
+	std::vector<uint32_t> stats_hints;
+	int stats_only = 0, stats_bad = 0;
+	void check_stats_hints(int listed) {
+		bool ok = (int)stats_hints.size() == listed;
+		for (size_t i = 0; ok && i < stats_hints.size(); ++i) {
+			uint32_t d = stats_hints[i];
+			if ((d & 0xffff) != i || !(d & 0x80000))
+				ok = false;
+			else if ((d & 0x30000) && !(d & 0x40000))
+				++stats_only;
+		}
+		if (!ok)
+			++stats_bad;
+		stats_hints.clear();
+	}
 	void three_bug(const char* what) {
 		std::string tag = std::string(" THREEBUG:") + what;
 		if (three_errors.find(tag) == std::string::npos)
@@ -732,6 +749,10 @@ DuelResult Duel::run() {
 		}
 	}
 	end_duel(pd);
+	if (stats_bad)
+		res.note += " STATSBUG" + std::to_string(stats_bad);
+	if (std::getenv("HARNESS_STATS"))
+		res.note += " stats-only" + std::to_string(stats_only);
 	return res;
 }
 
@@ -764,6 +785,8 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 			int ht = r.u8(); int hp = r.u8(); uint32_t hd = r.u32();
 			if (ht == 3 && hp >= 0 && hp < 6)	// HINT_SELECTMSG
 				choosing_attack_target[hp] = (hd == 549);
+			if (ht == 22)	// HINT_BOT_STATS
+				stats_hints.push_back(hd);
 			break;
 		}
 		case MSG_WIN: {
@@ -1231,6 +1254,7 @@ bool Duel::respond(const uint8_t* msg, size_t len) {
 	case MSG_SELECT_BATTLECMD: {
 		attack_chosen = false;
 		int nchain = r.u8();
+		check_stats_hints(nchain);
 		r.skip(nchain * 11);
 		int natk = r.u8();
 		std::vector<int> atk_col(natk > 0 ? natk : 0);
@@ -1267,6 +1291,7 @@ bool Duel::respond(const uint8_t* msg, size_t len) {
 		return true;
 	}
 	case MSG_SELECT_IDLECMD: {
+		stats_hints.clear();	// (not checked: the activatable effects come last in the message)
 		int n[6];
 		for (int i = 0; i < 5; ++i) {
 			n[i] = r.u8();
@@ -1371,6 +1396,7 @@ bool Duel::respond(const uint8_t* msg, size_t len) {
 	}
 	case MSG_SELECT_CHAIN: {
 		int c = r.u8();
+		check_stats_hints(c);
 		r.u8();
 		int forced = r.u8();
 		r.skip(8 + c * 13);

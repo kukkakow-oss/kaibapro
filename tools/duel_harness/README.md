@@ -99,6 +99,11 @@ not out with its centre player, or out without), `win`. Make six-deck lines by j
 two-deck lines: `paste -d'|' - - - < decks.txt > decks6.txt`. With `HARNESS_ACROSS=1` each link
 not aimed across is printed (`NOTACROSS`).
 
+Every duel also checks the engine's `HINT_BOT_STATS` hints (BOT_HINTS.md): before each battle and
+chain prompt there must be one for each listed effect, in order. A duel where they don't line up
+gets `STATSBUG` and the number of such prompts in its note. With `HARNESS_STATS=1` the note also
+counts the effects offered that only change ATK/DEF (`stats-onlyN`).
+
 Each duel runs in a fresh process with address randomisation turned off, so it plays out the same
 way every time. Each result line is
 `R duel seed outcome winner reason turns answers retries fingerprint note`, where the fingerprint
