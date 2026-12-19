@@ -101,8 +101,14 @@ not aimed across is printed (`NOTACROSS`).
 
 Every duel also checks the engine's `HINT_BOT_STATS` hints (BOT_HINTS.md): before each battle and
 chain prompt there must be one for each listed effect, in order. A duel where they don't line up
-gets `STATSBUG` and the number of such prompts in its note. With `HARNESS_STATS=1` the note also
-counts the effects offered that only change ATK/DEF (`stats-onlyN`).
+gets `STATSBUG` and the number of such prompts in its note. Likewise each activation flagged as
+equipping (`BOT_CHAIN_EQUIP`) must get one `HINT_BOT_EQUIP` before `MSG_CHAINED`, and no other
+activation one (`EQUIPBUG`). With `HARNESS_STATS=1` the note also counts the effects offered
+that only change ATK/DEF (`stats-onlyN`) and the equip hints by answer (`equipU/S/O/N`: unknown,
+the card itself, another card, not equipping after all); `HARNESS_EQUIPLOG=1` prints each (`EQUIPHINT code answer`).
+A network bot (`-net`) with `HARNESS_EQUIPLOG=1` prints the equip hints the host passes it
+(`NETHINT name type data`: `HINT_BOT_CHAIN` with the equip flag, and `HINT_BOT_EQUIP`); with
+`HARNESS_EQUIPLOG=2` also each chain link (`NETCHAIN name chaining code` / `chained n`).
 
 Each duel runs in a fresh process with address randomisation turned off, so it plays out the same
 way every time. Each result line is

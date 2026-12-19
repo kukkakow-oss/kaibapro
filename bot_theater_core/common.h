@@ -375,6 +375,17 @@ inline bool check_playerid(int32_t playerid) {
 #define BOT_CHAIN_ACTIVATE		0x1		// a card's activation (not an effect of a card already face-up)
 #define BOT_CHAIN_FROM_HAND		0x2		// ...activated from the hand
 #define BOT_CHAIN_QUICK			0x4		// a Quick Effect
+#define BOT_CHAIN_EQUIP			0x8		// an effect that equips (CATEGORY_EQUIP)
+// Bot Theater: sent to the activating player just before MSG_CHAINED, for an effect that equips
+// (CATEGORY_EQUIP), once its costs are paid and targets chosen: what its script's SetOperationInfo
+// says about the card it equips. The game ignores it.
+#define HINT_BOT_EQUIP			23
+#define BOT_EQUIP_UNKNOWN		0		// unclear: no cards named, or cards without this one (scripts name
+										// the card equipped or the monster it goes on, e.g. a Union's target)
+#define BOT_EQUIP_SELF			1		// names the card whose effect it is: it equips itself
+#define BOT_EQUIP_OTHER			2		// a card from the Deck, hand, GY... (no card named): another card
+#define BOT_EQUIP_NONE			3		// it doesn't equip after all (its script changed its categories
+										// as it chose targets, e.g. one of several effects)
 // Bot Theater, Speed Square: sent to a player just before MSG_SELECT_IDLECMD or MSG_SELECT_CHAIN,
 // once for each listed effect (data = its index in the list) that only summons and could be
 // activated only because of the full-field rule, with no zone at all for what it summons (so all

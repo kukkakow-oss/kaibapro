@@ -46,8 +46,20 @@ picked at random.
   lower case, or in sentence case (only its first letter a capital), as below.
   - "fieldspell", when a Field Spell is activated: "Welcome to {0}!", {0} being "the" and its
     name in lower case.
-  - "equipspell", when an Equip Spell is activated from the hand: "Take {1}, {0}!", {0} being
-    the monster it targets and {1} "the" and its name in lower case.
+  - "equipspell": "Take {1}, {0}!", {0} being the monster equipped and {1} "the" and the name in
+    lower case of the card equipped to it. Said instead of the card's usual line by any Spell or
+    Trap effect that equips (an Equip Spell, a Trap that equips itself, a Spell or Trap that
+    equips a monster as an Equip Spell, also once face-up or after being Set), and by a monster's
+    effect only when it equips that monster itself to another monster (a Union, a monster that
+    equips itself from the hand or GY...; other monster effects that equip something get their
+    monster-effect line). An effect that equips the card itself to the monster it targets says
+    it once the activation is made (costs paid and targets chosen); any other says it when the
+    card is equipped as the effect resolves (a monster's effect only if the monster itself is
+    the one equipped), and nothing if nothing is. Which card an effect equips: what its script
+    declares (`HINT_BOT_EQUIP`), or when that's unclear, whether the card's text says "equip
+    this card" or "equip this monster". A monster effect that equips gets its line a moment
+    later than other monster effects, once that's known. A card with several effects to choose
+    from that turns out not to pick its equipping one gets its usual line instead.
   - "spelltrap", for a Normal or Continuous Spell from the hand, a Quick-Play Spell or a
     Normal or Continuous Trap that isn't answering an opponent, or a Pendulum Scale: "{0}!"
     (sentence case).
@@ -65,10 +77,11 @@ picked at random.
     Spell's in sentence case); with "*" before it, the line is only "{name}!" (sentence case);
     with "/" before it and a line in quotes after it, an Equip Spell says that line ({0}: the
     monster it targets).
-  - Nothing is said for a Spell or Trap's effects once it's face-up, a Pendulum effect, or a
-    Normal, Continuous or Equip Spell activated after being Set. The game tells the activating bot what kind of activation it is (whether a
-    card is being activated, from the hand, and whether it's a Quick Effect: `HINT_BOT_CHAIN`
-    in the rules engine, sent to that player only).
+  - Nothing is said for a Spell or Trap's effects once it's face-up (unless they equip), a
+    Pendulum effect, or a Normal or Continuous Spell activated after being Set. The game tells
+    the activating bot what kind of activation it is (whether a card is being activated, from
+    the hand, whether it's a Quick Effect, whether it equips: `HINT_BOT_CHAIN` in the rules
+    engine, sent to that player only; BOT_HINTS.md).
 - **Short monster names:** in "attack", "directattack", "monstereffect" and "quickeffect" lines,
   {0} (the monster) is its name only up to the first comma ("Albaz, attack!" for "Albaz, the
   Ashened"), or with no comma, up to "the" when that's the first word starting with a small

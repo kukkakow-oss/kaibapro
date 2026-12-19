@@ -5,11 +5,12 @@ ignores them, and each host passes them only to the player they're for.
 
 | Hint | Value | Sent | Data |
 |---|---|---|---|
-| `HINT_BOT_CHAIN` | 20 | to the activating player, just before `MSG_CHAINING` | `BOT_CHAIN_*` flags: a card's activation, from the hand, a Quick Effect (for the bots' lines; SPEECH_BUBBLES.md) |
+| `HINT_BOT_CHAIN` | 20 | to the activating player, just before `MSG_CHAINING` | `BOT_CHAIN_*` flags: a card's activation, from the hand, a Quick Effect, an effect that equips (`CATEGORY_EQUIP`) (for the bots' lines; SPEECH_BUBBLES.md) |
 | `HINT_BOT_FUTILE` | 21 | Speed Square: before an idle, battle or chain prompt | the index of a listed effect that only summons and could be activated only because of the full-field rule, with nowhere for what it summons to go (SPEED_SQUARE.md) |
+| `HINT_BOT_EQUIP` | 23 | to the activating player, just before `MSG_CHAINED`, for an effect that equips | what its script's `SetOperationInfo` for `CATEGORY_EQUIP` says about the card it equips: `BOT_EQUIP_SELF` (1: it names the card whose effect it is), `BOT_EQUIP_OTHER` (2: a card from the Deck, hand, GY... with none named), `BOT_EQUIP_UNKNOWN` (0: nothing, or cards without this one; scripts name either the card equipped or the monster it goes on, e.g. a Union's target) or `BOT_EQUIP_NONE` (3: it doesn't equip after all: its script dropped `CATEGORY_EQUIP` as it chose targets, e.g. "activate 1 of these effects"). It always follows a `HINT_BOT_CHAIN` with the equip flag. The bots use it for their equip lines (SPEECH_BUBBLES.md) |
 | `HINT_BOT_STATS` | 22 | before every idle, battle or chain prompt, once for each listed effect | the effect's index in the list, plus `BOT_STATS_ATK` (0x10000: `CATEGORY_ATKCHANGE`), `BOT_STATS_DEF` (0x20000: `CATEGORY_DEFCHANGE`), `BOT_STATS_OTHER` (0x40000: any other category) and `BOT_STATS_SENT` (0x80000, always set) |
 
-All three come from `field::sort_select_chains` (`playerop.cpp`) or the chain code, and the hosts
+All of them come from `field::sort_select_chains` (`playerop.cpp`) or the chain code, and the hosts
 (`single_duel.cpp`, `tag_duel.cpp`, `four_duel.cpp`, `five_duel.cpp`) route them by type.
 
 ## What the Smart AI does with `HINT_BOT_STATS`

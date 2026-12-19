@@ -4136,6 +4136,10 @@ int32_t field::add_chain(uint16_t step) {
 		}
 		if(peffect->type & (EFFECT_TYPE_QUICK_O | EFFECT_TYPE_QUICK_F))
 			bot_chain |= BOT_CHAIN_QUICK;
+		if(peffect->category & CATEGORY_EQUIP) {
+			bot_chain |= BOT_CHAIN_EQUIP;
+			clit.flag |= CHAIN_BOT_EQUIP;
+		}
 		pduel->write_buffer8(MSG_HINT);
 		pduel->write_buffer8(HINT_BOT_CHAIN);
 		pduel->write_player(clit.triggering_player);
@@ -4376,6 +4380,25 @@ int32_t field::add_chain(uint16_t step) {
 				&& phandler->is_has_relation(clit) && phandler->current.location == LOCATION_SZONE
 				&& !peffect->is_flag(EFFECT_FLAG_FIELD_ONLY))
 			clit.flag |= CHAIN_CONTINUOUS_CARD;
+		if(clit.flag & CHAIN_BOT_EQUIP) {
+			// Bot Theater: which card the effect says it equips (the bots' lines)
+			uint32_t which = BOT_EQUIP_UNKNOWN;
+			auto oit = clit.opinfos.find(CATEGORY_EQUIP);
+			if(!(peffect->category & CATEGORY_EQUIP))
+				which = BOT_EQUIP_NONE;
+			else if(oit != clit.opinfos.end()) {
+				group* pg = oit->second.op_cards;
+				if(pg && pg->container.size()) {
+					if(pg->has_card(phandler))
+						which = BOT_EQUIP_SELF;
+				} else if(oit->second.op_count > 0 && oit->second.op_param)
+					which = BOT_EQUIP_OTHER;	// "a card from the Deck/hand/GY...": not this one
+			}
+			pduel->write_buffer8(MSG_HINT);
+			pduel->write_buffer8(HINT_BOT_EQUIP);
+			pduel->write_player(clit.triggering_player);
+			pduel->write_buffer32(which);
+		}
 		pduel->write_buffer8(MSG_CHAINED);
 		pduel->write_buffer8(clit.chain_count);
 		raise_event(phandler, EVENT_CHAINING, peffect, 0, clit.triggering_player, clit.triggering_player, clit.chain_count);

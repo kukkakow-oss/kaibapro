@@ -489,6 +489,7 @@ int FiveDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 			case 5:
 			case 20:	// Bot Theater: HINT_BOT_CHAIN, for the activating player
 			case 22:	// Bot Theater: HINT_BOT_STATS, for the player about to choose
+			case 23:	// Bot Theater: HINT_BOT_EQUIP, for the activating player
 				to_cur(player);
 				break;
 			case 4:

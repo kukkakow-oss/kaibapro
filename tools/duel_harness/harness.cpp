@@ -329,6 +329,11 @@ public:
 	// listed effect), effects seen that only change ATK/DEF, and prompts whose hints didn't match
 	std::vector<uint32_t> stats_hints;
 	int stats_only = 0, stats_bad = 0;
+	// HINT_BOT_EQUIP: each activation flagged BOT_CHAIN_EQUIP must get one before MSG_CHAINED,
+	// and no other: what the scripts said (unknown, this card, another card) and mismatches
+	bool equip_pending = false;
+	int equip_said[4]{}, equip_bad = 0;
+	uint32_t last_chain_code = 0;
 	void check_stats_hints(int listed) {
 		bool ok = (int)stats_hints.size() == listed;
 		for (size_t i = 0; ok && i < stats_hints.size(); ++i) {
@@ -751,8 +756,11 @@ DuelResult Duel::run() {
 	end_duel(pd);
 	if (stats_bad)
 		res.note += " STATSBUG" + std::to_string(stats_bad);
+	if (equip_bad)
+		res.note += " EQUIPBUG" + std::to_string(equip_bad);
 	if (std::getenv("HARNESS_STATS"))
-		res.note += " stats-only" + std::to_string(stats_only);
+		res.note += " stats-only" + std::to_string(stats_only) + " equip" + std::to_string(equip_said[0])
+			+ "/" + std::to_string(equip_said[1]) + "/" + std::to_string(equip_said[2]) + "/" + std::to_string(equip_said[3]);
 	return res;
 }
 
@@ -787,6 +795,20 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 				choosing_attack_target[hp] = (hd == 549);
 			if (ht == 22)	// HINT_BOT_STATS
 				stats_hints.push_back(hd);
+			if (ht == 20) {	// HINT_BOT_CHAIN
+				if (equip_pending)
+					++equip_bad;
+				equip_pending = (hd & 0x8) != 0;
+			}
+			if (ht == 23) {	// HINT_BOT_EQUIP
+				if (!equip_pending || hd > 3)
+					++equip_bad;
+				else
+					++equip_said[hd];
+				equip_pending = false;
+				if (std::getenv("HARNESS_EQUIPLOG"))
+					std::fprintf(stderr, "EQUIPHINT %u %u\n", last_chain_code, hd);
+			}
 			break;
 		}
 		case MSG_WIN: {
@@ -1104,6 +1126,7 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 			uint32_t code = r.u32();
 			r.skip(12);
 			activated.insert(code);
+			last_chain_code = code;
 			if (three) {
 				// effects on hands and Decks (CATEGORY_DECKDES, _HANDES): how many are aimed at the player across
 				field* f = ((duel*)pd)->game_field;
@@ -1122,6 +1145,10 @@ int Duel::analyze(const uint8_t* msgbuf, int len) {
 			break;
 		}
 		case MSG_CHAINED: case MSG_CHAIN_SOLVING: case MSG_CHAIN_SOLVED:
+			if (type == MSG_CHAINED && equip_pending) {
+				++equip_bad;
+				equip_pending = false;
+			}
 		case MSG_CHAIN_NEGATED: case MSG_CHAIN_DISABLED:
 			r.skip(1); break;
 		case MSG_CHAIN_END: break;
@@ -1819,6 +1846,15 @@ static int run_netbot(const std::string& host, int port, const std::string& name
 				ai.player_out(dl > 1 ? d[1] : -1);
 			} else if (type == MSG_WIN) {
 				winner = dl > 1 ? d[1] : -1;
+			} else if (type == MSG_HINT && dl >= 7 && (d[1] == 20 || d[1] == 23) && std::getenv("HARNESS_EQUIPLOG")) {
+				// the bots' chain/equip hints as the host passes them on (HINT_BOT_CHAIN, HINT_BOT_EQUIP)
+				uint32_t hd = d[3] | d[4] << 8 | d[5] << 16 | (uint32_t)d[6] << 24;
+				if (d[1] == 23 || (hd & 0x8))
+					std::printf("NETHINT %s %d %u\n", name.c_str(), d[1], hd);
+			} else if ((type == MSG_CHAINING ? dl >= 5 : type == MSG_CHAINED && dl >= 2) && std::getenv("HARNESS_EQUIPLOG")
+					&& std::getenv("HARNESS_EQUIPLOG")[0] == '2') {
+				std::printf("NETCHAIN %s %s %u\n", name.c_str(), type == MSG_CHAINING ? "chaining" : "chained",
+					type == MSG_CHAINING ? (uint32_t)(d[1] | d[2] << 8 | d[3] << 16 | (uint32_t)d[4] << 24) : d[1]);
 			} else if (type == MSG_RETRY) {
 				++retries;
 				if (++retry_streak > 40 || last_select.empty()) {
