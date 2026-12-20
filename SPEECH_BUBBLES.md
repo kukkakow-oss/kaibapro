@@ -91,9 +91,9 @@ picked at random.
   stay ("Cyber Dragon", "Dark Magician"...), beginnings always skipped ("Gunkan Suship",
   "Gravekeeper's", "Dragunity Knight"...) and text taken out anywhere ("/Assault Mode": a name
   with it is said without it and isn't shortened any other way); it can be edited without a new
-  build. Nothing is skipped if that would leave nothing, something starting with a small letter
-  or a sign, or only a level or a code ("Allure Queen LV7", "Batteryman AA", "Deskbot 001" stay
-  whole). Then the name goes only up to the first comma
+  build. Nothing is skipped if that would leave nothing, or something starting with a small
+  letter, a sign or "LV" ("Allure Queen LV7" stays whole). Then the name goes only up to the
+  first comma
   ("Albaz, attack!" for "Albaz, the Ashened"), or with no comma, up to "the" when that's the
   first word starting with a small letter ("Maestroke" for "Maestroke the Symphony Djinn";
   "Keeper of the Shrine" stays whole). The "welcome" (direct attack), summon, "ondirectattack"
