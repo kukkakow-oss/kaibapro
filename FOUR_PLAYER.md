@@ -268,7 +268,7 @@ Tick Tournament in the host window with Duel Mode set to one of these (the bot s
    - A direct attack that would knock its target out (the attacker's ATK at least their LP) is
      made by its weakest monster that still would, keeping the stronger ones for other attacks:
      with a 2000 ATK and a 500 ATK monster, the 500 ATK one attacks an opponent with 500 LP or
-     less (also in three-a-side; not in Speed Square).
+     less (also in three-a-side; Speed Square has its own rule, see SPEED_SQUARE.md).
    - The bot script takes `--four` (four decks, four bots); Bot Theater passes it for a
      free-for-all room. The bots must be the four-player WindBot build.
    - Tested on Linux with WindBot itself (compiled with the C# compiler bundled in PowerShell)
