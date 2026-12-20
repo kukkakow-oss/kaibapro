@@ -83,9 +83,19 @@ picked at random.
     the hand, whether it's a Quick Effect, whether it equips: `HINT_BOT_CHAIN` in the rules
     engine, sent to that player only; BOT_HINTS.md).
 - **Short monster names:** in "attack", "directattack", "monstereffect" and "quickeffect" lines,
-  {0} (the monster) is its name only up to the first comma ("Albaz, attack!" for "Albaz, the
-  Ashened"), or with no comma, up to "the" when that's the first word starting with a small
-  letter ("Maestroke" for "Maestroke the Symphony Djinn"; "Keeper of the Shrine" stays whole).
+  {0} (the monster) is its name without the name of an archetype it starts with, if the card
+  belongs to that archetype ("Reactor Dragon" for "Ancient Gear Reactor Dragon", "Diamond Dude"
+  for "Destiny HERO - Diamond Dude": a " - " after it goes too). The card's archetypes come from
+  cards.cdb and their names from the game's strings.conf (WindBot reads `..\strings.conf`, its
+  folder being inside the game's). WindBot's `Dialogs/shortnames.txt` lists the archetypes that
+  stay ("Cyber Dragon", "Dark Magician"...), beginnings always skipped ("Gunkan Suship",
+  "Gravekeeper's", "Dragunity Knight"...) and text taken out anywhere ("/Assault Mode"); it can
+  be edited without a new build. Nothing is skipped if that would leave nothing, or something
+  starting with a small letter or a sign. Then the name goes only up to the first comma
+  ("Albaz, attack!" for "Albaz, the Ashened"), or with no comma, up to "the" when that's the
+  first word starting with a small letter ("Maestroke" for "Maestroke the Symphony Djinn";
+  "Keeper of the Shrine" stays whole). The "welcome" (direct attack), summon, "ondirectattack"
+  and equip lines say the whole name.
   A few names that would read oddly cut short stay whole (WindBot's `KeepWholeName`: Beyond the
   Pendulum, Exceed the Pendulum, Confronting the "C", the three "... From the Underworld"
   monsters, Soaring Eagle Above the Searing Land, The Shadow Who Controls the Dark).
