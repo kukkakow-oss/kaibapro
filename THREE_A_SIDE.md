@@ -141,7 +141,8 @@ Points, hand, Deck and Extra Deck. On the `four-player` branch, with the four-pl
   `ClientField::Side`/`SideM`/`SideS`/`SideCount` (a team's cells and piles), `DrawSixPortraits`,
   `SixPortraitRect`, `DrawSixTurnCounter`, `BoardPointUnder` (aiming the direct-attack arrow).
 - WindBot: `Duel.IsThreeASide`, `SeatCount` 6, the team's two Pendulum Scales, direct attacks
-  only on an opponent whose three Monster Zones are empty (`ThreeZonesEmpty`), the six-player
+  only on an opponent whose three Monster Zones are empty (`ThreeZonesEmpty`), a knock-out
+  direct attack made by its weakest monster that still knocks out (`GameAI.WeakestFinisher`), the six-player
   option strings, the tag rules for its lines.
 - Tested with `tools/duel_harness` (six-deck lines: every turn, attack, direct attack, card
   placement and Tribute checked against these rules, `THREEBUG:...` on a failure; 600 duels at
