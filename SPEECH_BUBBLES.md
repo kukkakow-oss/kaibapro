@@ -89,9 +89,11 @@ picked at random.
   cards.cdb and their names from the game's strings.conf (WindBot reads `..\strings.conf`, its
   folder being inside the game's). WindBot's `Dialogs/shortnames.txt` lists the archetypes that
   stay ("Cyber Dragon", "Dark Magician"...), beginnings always skipped ("Gunkan Suship",
-  "Gravekeeper's", "Dragunity Knight"...) and text taken out anywhere ("/Assault Mode"); it can
-  be edited without a new build. Nothing is skipped if that would leave nothing, or something
-  starting with a small letter or a sign. Then the name goes only up to the first comma
+  "Gravekeeper's", "Dragunity Knight"...) and text taken out anywhere ("/Assault Mode": a name
+  with it is said without it and isn't shortened any other way); it can be edited without a new
+  build. Nothing is skipped if that would leave nothing, something starting with a small letter
+  or a sign, or only a level or a code ("Allure Queen LV7", "Batteryman AA", "Deskbot 001" stay
+  whole). Then the name goes only up to the first comma
   ("Albaz, attack!" for "Albaz, the Ashened"), or with no comma, up to "the" when that's the
   first word starting with a small letter ("Maestroke" for "Maestroke the Symphony Djinn";
   "Keeper of the Shrine" stays whole). The "welcome" (direct attack), summon, "ondirectattack"
