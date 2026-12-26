@@ -105,8 +105,9 @@ WindBot reads the Speed Square byte at the end of the four-player start message 
   Monster Zone monster instead (the weakest, if there are several), keeping the Extra Monster
   Zone one, which may attack anyone, for the others; a direct attack from a Main Monster Zone
   names the player it faces in the bot's line;
-- in its "defend if DEF beats every attacker's ATK" rule, only weighs opposing monsters whose
-  zones face it (including those in Extra Monster Zones, which may attack anyone);
+- in its "defend if only Defense Position survives the opponent's next turn" rule, only weighs
+  opposing monsters whose zones face it (including those in Extra Monster Zones, which may
+  attack anyone);
 - picks a Monster Zone by what the monster could attack from there: an Extra Monster Zone first,
   then the zone facing a player with no monsters, then one facing a monster it beats (fewer LP
   first), never one facing a player who is out if there's another; a corner before the centre;
