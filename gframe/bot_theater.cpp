@@ -386,26 +386,35 @@ struct RollMode {
 	int entrants;	// for a tournament (0 = a single duel)
 	int format;		// tournament: 0 single elimination (free-for-all: winners advance), 1 round robin
 	int draw;		// cards drawn in each Draw Phase
+	int turn_limit;	// a duel still going after this many turns is a draw (0 = no limit)
 };
 static const RollMode roll_modes[BotTheater::ROLL_MODES] = {
-	{ L"Single duel tournament", L"8 duelists, single elimination", MODE_SINGLE, -1, 10000, 1, 8, 0, 1 },
-	{ L"Match tournament", L"8 duelists, single elimination, best of three", MODE_MATCH, -1, 4000, 4, 8, 0, 1 },
-	{ L"Tag duel tournament", L"8 teams of two (16 decks), single elimination", MODE_TAG, -1, 20000, 1, 8, 0, 1 },
-	{ L"4-player free-for-all tournament", L"16 decks, four to a duel, the winners go through", MODE_FOUR, 0, 6000, 0, 16, 0, 1 },
-	{ L"4-player 2v2 tournament", L"8 teams of two (16 decks), single elimination", MODE_FOUR, 1, 6000, 0, 8, 0, 1 },
-	{ L"4-player 1v1v2 duel", L"one duel: two on their own against a team of two", MODE_FOUR, 2, 10000, 0, 0, 0, 1 },
-	{ L"4-player 1v3 round robin", L"3 solo decks against 3 teams of three (12 decks)", MODE_FOUR, 3, 6000, 0, 3, 1, 1 },
-	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0, 1 },
-	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0, 1 },
-	{ L"3 a side tournament", L"8 teams of three (24 decks), single elimination; centre players start with double LP", MODE_THREE, -1, 3000, 0, 8, 0, 1 },
+	{ L"Single duel tournament", L"8 duelists, single elimination", MODE_SINGLE, -1, 10000, 1, 8, 0, 1, 0 },
+	{ L"Match tournament", L"8 duelists, single elimination, best of three", MODE_MATCH, -1, 4000, 4, 8, 0, 1, 0 },
+	{ L"Tag duel tournament", L"8 teams of two (16 decks), single elimination", MODE_TAG, -1, 20000, 1, 8, 0, 1, 0 },
+	{ L"4-player free-for-all tournament", L"16 decks, four to a duel, the winners go through", MODE_FOUR, 0, 6000, 0, 16, 0, 1, 0 },
+	{ L"4-player 2v2 tournament", L"8 teams of two (16 decks), single elimination", MODE_FOUR, 1, 6000, 0, 8, 0, 1, 0 },
+	{ L"4-player 1v1v2 duel", L"one duel: two on their own against a team of two", MODE_FOUR, 2, 10000, 0, 0, 0, 1, 0 },
+	{ L"4-player 1v3 round robin", L"3 solo decks against 3 teams of three (12 decks)", MODE_FOUR, 3, 6000, 0, 3, 1, 1, 0 },
+	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0, 1, 0 },
+	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0, 1, 0 },
+	{ L"3 a side tournament", L"8 teams of three (24 decks), single elimination; centre players start with double LP", MODE_THREE, -1, 3000, 0, 8, 0, 1, 0 },
 	// Solo/group: each match as Let it roll's single duel (1), 1v3 (7) or 3 a side (10) tournament
 	// would play it (see SoloGroupRollHand), but with this LP: 4000 for a 1v3's solo and 1000 each
 	// for its team, 4000 for a 3 a side centre player.
 	{ L"Solo/group tournament", L"4 entrants, each a solo and a team of three (16 decks): 1v3s, then 1v1, 1v3 or 3 a side",
-		BotTheater::MODE_SOLO_GROUP, -1, 2000, 0, 4, 0, 1 },
-	// Sudden death: as the match tournament, with 16 duelists, 1 LP, 10 cards to start and no draws.
-	{ L"Sudden death tournament", L"16 duelists, single elimination, best of three", MODE_MATCH, -1, 1, 10, 16, 0, 0 },
+		BotTheater::MODE_SOLO_GROUP, -1, 2000, 0, 4, 0, 1, 0 },
+	// Sudden death: as the match tournament, with 16 duelists, 1 LP, 10 cards to start, no draws
+	// and a 10-turn limit (a duel still going is a draw; SingleDuel ends it).
+	{ L"Sudden death tournament", L"16 duelists, single elimination, best of three; a duel still going after 10 turns is a draw",
+		MODE_MATCH, -1, 1, 10, 16, 0, 0, 10 },
 };
+
+int BotTheater::TurnLimit() const {
+	if(!active || !roll_room || roll_mode < 1 || roll_mode > ROLL_MODES)
+		return 0;
+	return roll_modes[roll_mode - 1].turn_limit;
+}
 static const int ROLL_SINGLE = 0, ROLL_ONE_V_THREE = 6, ROLL_THREE = 9;	// (indexes into roll_modes)
 
 // Let it roll's solo/group tournament: the starting hand of the mode whose rules the room follows.

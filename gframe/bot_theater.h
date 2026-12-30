@@ -87,6 +87,7 @@ public:
 	void OnReadyChanged(bool all_ready, bool is_host);
 	bool SkipPhaseBanner() const;
 	bool RevealHands() const { return active && reveal_hands; }
+	int TurnLimit() const;		// the room's turn limit (Let it roll's sudden death), 0 for none
 	bool HologramsFour() const;	// four players: holograms shown (live bot rooms and replays)
 	int FfaFormat() const;	// the four-player format of the room being hosted (-1 random)
 	// Solo/group tournaments: a Duel Mode list item, not a room mode. Each match is played in

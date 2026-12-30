@@ -444,6 +444,7 @@ void SingleDuel::TPResult(DuelPlayer* dp, unsigned char tp) {
 	set_card_reader(DataManager::CardReader);
 	set_message_handler(SingleDuel::MessageHandler);
 	pduel = create_duel(duel_seed);
+	turn_count = 0;
 	set_player_info(pduel, 0, host_info.start_lp, host_info.start_hand, host_info.draw_count);
 	set_player_info(pduel, 1, host_info.start_lp, host_info.start_hand, host_info.draw_count);
 	unsigned int opt = (unsigned int)host_info.duel_rule << 16;
@@ -947,6 +948,23 @@ int SingleDuel::Analyze(unsigned char* msgbuffer, unsigned int len) {
 			break;
 		}
 		case MSG_NEW_TURN: {
+			// Bot Theater: a turn limit (Let it roll's sudden death): a duel still going when the
+			// turn after the last one would begin ends in a draw.
+			int turn_limit = botTheater.TurnLimit();
+			if(turn_limit > 0 && ++turn_count > turn_limit) {
+				unsigned char wbuf[3];
+				wbuf[0] = MSG_WIN;
+				wbuf[1] = 2;	// nobody: a draw
+				wbuf[2] = 0;
+				NetServer::SendBufferToPlayer(players[0], STOC_GAME_MSG, wbuf, 3);
+				NetServer::ReSendToPlayer(players[1]);
+				for(auto oit = observers.begin(); oit != observers.end(); ++oit)
+					NetServer::ReSendToPlayer(*oit);
+				match_result[duel_count++] = 2;
+				tp_player = 1 - tp_player;
+				EndDuel();
+				return 2;
+			}
 			RefreshMzone(0);
 			RefreshMzone(1);
 			RefreshSzone(0);

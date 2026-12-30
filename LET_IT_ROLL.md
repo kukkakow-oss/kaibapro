@@ -33,19 +33,23 @@ Your own host settings are kept (Let it roll only fills in the window for its ro
 | 9 | Speed Square (SPEED_SQUARE.md) | 6000 | 0 | 16 decks, four to a duel, the winners go through |
 | 10 | 3 a side (THREE_A_SIDE.md) | 3000 (centre players 6000) | 0 | single elimination, 8 teams of three (24 decks) |
 | 11 | Solo/group (FOUR_PLAYER.md, Tournaments) | 2000 (1v3: solo 4000, team 1000 each; 3 a side: centre players 4000) | 0 (one-on-one: 1) | single elimination, 4 entrants of a solo deck and a team of three (16 decks): the first round 1v3, then one-on-one, 1v3 or 3 a side by pairing |
-| 12 | Sudden death (matches, no draws) | 1 | 10 | single elimination, 16 duelists (best of three) |
+| 12 | Sudden death (matches, no draws, 10-turn limit) | 1 | 10 | single elimination, 16 duelists (best of three) |
 
 The solo/group tournament's matches follow the rules of the single duel (1), 1v3 (7) or 3 a side
 (10) mode, whichever room the match is played in, apart from the starting LP.
 
 Sudden death is the match tournament (2) with 16 duelists, 1 LP, 10 cards to start and no card
-drawn in the Draw Phase (effects that draw still do). With no draws a deck never runs out, so a
-duel where neither duelist can do any damage doesn't end by itself.
+drawn in the Draw Phase (effects that draw still do). With no draws a deck never runs out, so
+each duel has a 10-turn limit: one still going when turn 11 would begin is a draw. A drawn
+duel counts as a draw in the match (the match then goes on as usual: a duelist needs two wins,
+or one win and two draws); a match with no winner is played again, as any tied tournament
+match is (and after a few tries decided by a coin flip).
 
 ## How it's built
 
 `BotTheater` (`gframe/bot_theater.cpp`): `roll_modes`, `ApplyRollSettings` (fills in the host
 window before each room is hosted), `RollNextMode` (the screen between modes, state
-`TOUR_NEXT_MODE`); each mode's starting LP, hand and cards a draw are in `roll_modes`. `bot_theater.conf` keeps `let_it_roll`, `let_it_roll_mode` and
+`TOUR_NEXT_MODE`); each mode's starting LP, hand, cards a draw and turn limit are in `roll_modes`
+(the turn limit is applied by `SingleDuel`, through `BotTheater::TurnLimit`). `bot_theater.conf` keeps `let_it_roll`, `let_it_roll_mode` and
 `let_it_roll_fresh`. The bot script gets the mode's tournament settings and, for a new mode,
 `--fresh-tournament` (put the current tournament away first).

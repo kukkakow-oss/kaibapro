@@ -67,6 +67,7 @@ protected:
 	short time_limit[2]{};
 	short time_elapsed{ 0 };
 	bool end_pending{ false };	// Bot Theater: waiting to end the duel (DelayEnd)
+	int turn_count{ 0 };		// Bot Theater: turns begun in this duel (for a turn limit)
 };
 
 }
