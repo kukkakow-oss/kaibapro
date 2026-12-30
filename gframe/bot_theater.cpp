@@ -237,9 +237,9 @@ void BotTheater::Save() const {
 	std::fprintf(fp, "tournament_entrants = %d\n", tournament_entrants);
 	std::fprintf(fp, "tournament_format = %s\n", tournament_format == 1 ? "roundrobin" : "single");
 	std::fprintf(fp, "tournament_pause = %d\n", tournament_pause);
-	std::fprintf(fp, "# Let it roll (also set in the host window): each room plays a random one of eleven\n");
+	std::fprintf(fp, "# Let it roll (also set in the host window): each room plays a random one of twelve\n");
 	std::fprintf(fp, "# modes with fixed settings, and when it's over the next one starts by itself.\n");
-	std::fprintf(fp, "# let_it_roll_mode is the mode being played (1-11, 0 = none yet) and let_it_roll_fresh\n");
+	std::fprintf(fp, "# let_it_roll_mode is the mode being played (1-12, 0 = none yet) and let_it_roll_fresh\n");
 	std::fprintf(fp, "# says its first room hasn't started; both are kept so a paused roll carries on.\n");
 	std::fprintf(fp, "let_it_roll = %d\n", let_it_roll ? 1 : 0);
 	std::fprintf(fp, "let_it_roll_mode = %d\n", roll_mode);
@@ -279,9 +279,10 @@ void BotTheater::ApplyToHostWindow() {
 		// right of Time Limit
 		chkLetItRoll = mainGame->env->addCheckBox(false, irr::core::rect<irr::s32>(232, 117, 372, 137),
 			mainGame->wCreateHost, -1, L"Let it roll");
-		chkLetItRoll->setToolTipText(L"Let it roll: each room plays a random one of eleven modes (single, match and tag "
+		chkLetItRoll->setToolTipText(L"Let it roll: each room plays a random one of twelve modes (single, match and tag "
 			L"tournaments, 4-player free-for-all, 2v2 and 1v3 tournaments, a 1v1v2 duel, a five-a-side duel, a Speed Square "
-			L"tournament, a 3 a side tournament, a solo/group tournament) with its own settings, and when it's over the next one starts by itself. "
+			L"tournament, a 3 a side tournament, a solo/group tournament, a sudden death match tournament) with its own settings, "
+			L"and when it's over the next one starts by itself. "
 			L"Ticking it puts away the current tournament.");
 	}
 	chkLetItRoll->setChecked(let_it_roll);
@@ -375,32 +376,35 @@ void BotTheater::ReadFromHostWindow() {
 
 constexpr int BotTheater::ROLL_MODES;	// (std::min and std::max take it by reference)
 
-// Let it roll's eleven modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
-// Master Rules 2020, decks not checked but shuffled, 1 card a draw, tag duels with split zones
-// and clockwise turns, room name "Game", no password.
+// Let it roll's twelve modes. Shared settings: No Banlist, TCG/OCG cards, time limit 120,
+// Master Rules 2020, decks not checked but shuffled, tag duels with split zones and clockwise
+// turns, room name "Game", no password.
 struct RollMode {
 	const wchar_t* title;
 	const wchar_t* detail;
 	int mode, four_format, lp, hand;
 	int entrants;	// for a tournament (0 = a single duel)
 	int format;		// tournament: 0 single elimination (free-for-all: winners advance), 1 round robin
+	int draw;		// cards drawn in each Draw Phase
 };
 static const RollMode roll_modes[BotTheater::ROLL_MODES] = {
-	{ L"Single duel tournament", L"8 duelists, single elimination", MODE_SINGLE, -1, 10000, 1, 8, 0 },
-	{ L"Match tournament", L"8 duelists, single elimination, best of three", MODE_MATCH, -1, 4000, 4, 8, 0 },
-	{ L"Tag duel tournament", L"8 teams of two (16 decks), single elimination", MODE_TAG, -1, 20000, 1, 8, 0 },
-	{ L"4-player free-for-all tournament", L"16 decks, four to a duel, the winners go through", MODE_FOUR, 0, 6000, 0, 16, 0 },
-	{ L"4-player 2v2 tournament", L"8 teams of two (16 decks), single elimination", MODE_FOUR, 1, 6000, 0, 8, 0 },
-	{ L"4-player 1v1v2 duel", L"one duel: two on their own against a team of two", MODE_FOUR, 2, 10000, 0, 0, 0 },
-	{ L"4-player 1v3 round robin", L"3 solo decks against 3 teams of three (12 decks)", MODE_FOUR, 3, 6000, 0, 3, 1 },
-	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0 },
-	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0 },
-	{ L"3 a side tournament", L"8 teams of three (24 decks), single elimination; centre players start with double LP", MODE_THREE, -1, 3000, 0, 8, 0 },
+	{ L"Single duel tournament", L"8 duelists, single elimination", MODE_SINGLE, -1, 10000, 1, 8, 0, 1 },
+	{ L"Match tournament", L"8 duelists, single elimination, best of three", MODE_MATCH, -1, 4000, 4, 8, 0, 1 },
+	{ L"Tag duel tournament", L"8 teams of two (16 decks), single elimination", MODE_TAG, -1, 20000, 1, 8, 0, 1 },
+	{ L"4-player free-for-all tournament", L"16 decks, four to a duel, the winners go through", MODE_FOUR, 0, 6000, 0, 16, 0, 1 },
+	{ L"4-player 2v2 tournament", L"8 teams of two (16 decks), single elimination", MODE_FOUR, 1, 6000, 0, 8, 0, 1 },
+	{ L"4-player 1v1v2 duel", L"one duel: two on their own against a team of two", MODE_FOUR, 2, 10000, 0, 0, 0, 1 },
+	{ L"4-player 1v3 round robin", L"3 solo decks against 3 teams of three (12 decks)", MODE_FOUR, 3, 6000, 0, 3, 1, 1 },
+	{ L"Five-a-side duel", L"one duel: two teams of five (10 decks)", MODE_FIVE, -1, 50000, 0, 0, 0, 1 },
+	{ L"Speed Square tournament", L"16 decks, four to a duel on the 7x7 field, the winners go through", MODE_FOUR, 4, 6000, 0, 16, 0, 1 },
+	{ L"3 a side tournament", L"8 teams of three (24 decks), single elimination; centre players start with double LP", MODE_THREE, -1, 3000, 0, 8, 0, 1 },
 	// Solo/group: each match as Let it roll's single duel (1), 1v3 (7) or 3 a side (10) tournament
 	// would play it (see SoloGroupRollHand), but with this LP: 4000 for a 1v3's solo and 1000 each
 	// for its team, 4000 for a 3 a side centre player.
 	{ L"Solo/group tournament", L"4 entrants, each a solo and a team of three (16 decks): 1v3s, then 1v1, 1v3 or 3 a side",
-		BotTheater::MODE_SOLO_GROUP, -1, 2000, 0, 4, 0 },
+		BotTheater::MODE_SOLO_GROUP, -1, 2000, 0, 4, 0, 1 },
+	// Sudden death: as the match tournament, with 16 duelists, 1 LP, 10 cards to start and no draws.
+	{ L"Sudden death tournament", L"16 duelists, single elimination, best of three", MODE_MATCH, -1, 1, 10, 16, 0, 0 },
 };
 static const int ROLL_SINGLE = 0, ROLL_ONE_V_THREE = 6, ROLL_THREE = 9;	// (indexes into roll_modes)
 
@@ -461,7 +465,8 @@ void BotTheater::ApplyRollSettings() {
 	mainGame->ebStartLP->setText(buf);
 	myswprintf(buf, L"%d", r.hand);
 	mainGame->ebStartHand->setText(buf);
-	mainGame->ebDrawCount->setText(L"1");
+	myswprintf(buf, L"%d", r.draw);
+	mainGame->ebDrawCount->setText(buf);
 	mainGame->ebServerName->setText(L"Game");
 	mainGame->ebServerPass->setText(L"");
 }
@@ -482,7 +487,9 @@ void BotTheater::RollNextMode() {
 		myswprintf(buf, L"Starting LP %d (1v3: solo %d, team %d each; 3 a side: centre %d)", r.lp, r.lp * 2, r.lp / 2, r.lp * 2);
 		panel_lines.push_back(buf);
 		myswprintf(buf, L"Starting hand %d (one-on-one: %d)", SoloGroupRollHand(MODE_FOUR), SoloGroupRollHand(MODE_SINGLE));
-	} else
+	} else if(r.draw != 1)
+		myswprintf(buf, L"Starting LP %d, starting hand %d, %d card%ls a draw", r.lp, r.hand, r.draw, r.draw == 1 ? L"" : L"s");
+	else
 		myswprintf(buf, L"Starting LP %d, starting hand %d", r.lp, r.hand);
 	panel_lines.push_back(buf);
 	tour_state = TOUR_NEXT_MODE;
