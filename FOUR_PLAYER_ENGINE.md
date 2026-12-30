@@ -2,7 +2,9 @@
 
 Working notes for the engine side of the four-player mode (see FOUR_PLAYER.md for the rules).
 On this branch `bot_theater_core/` holds the whole engine (kaibapro-core at the pinned commit
-plus Bot Theater's changes), so every engine file can change here.
+plus Bot Theater's changes), so every engine file can change here. The game build uses it on
+its own (only the build file comes from the ocgcore submodule): kaibapro-core's repository is no
+longer online.
 
 ## Guiding rule: two-player duels stay identical
 

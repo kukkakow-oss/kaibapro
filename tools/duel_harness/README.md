@@ -25,7 +25,7 @@ With the Makefile: `make CORE=path/to/engine LUA=path/to/lua/src OUT=build`.
 By hand:
 
 ```
-# engine: kaibapro-core at the pinned commit, with bot_theater_core/* copied over it, in $CORE
+# engine: bot_theater_core (complete on the four-player branch), in $CORE
 # Lua 5.4 sources in $LUA
 for f in $LUA/*.c; do case $f in */lua.c|*/luac.c|*/onelua.c|*/linit.c) continue;; esac
   g++ -x c++ -O2 -DLUA_USE_LINUX -w -c $f -o obj/$(basename $f .c).o; done

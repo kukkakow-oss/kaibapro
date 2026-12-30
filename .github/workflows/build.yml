@@ -1,5 +1,6 @@
 # Builds the modified game (Bot Theater), YGOPro_BotTheater.exe, for Windows on GitHub's computers,
-# using Kaiba Corporation's rules engine (kaibapro-core).
+# using Bot Theater's rules engine (bot_theater_core: Kaiba Corporation's kaibapro-core with Bot
+# Theater's changes, every source file of it).
 # Sound uses miniaudio (irrKlang, the original sound library, is no longer available).
 # Runs automatically after every change, or by hand from the Actions tab.
 name: Build Bot Theater
@@ -20,25 +21,21 @@ jobs:
         fetch-depth: 1
         submodules: true
 
-    - name: Switch to Kaiba's rules engine
+    - name: Use Bot Theater's rules engine
       run: |
-        cd ocgcore
-        # Pinned to the exact engine version Bot Theater's engine changes were made against.
-        git fetch --depth=1 https://github.com/Kaiba-Corporation/kaibapro-core.git d57ca355d1be3773a5c224e0f7072040691f613c
-        git checkout -f FETCH_HEAD
-        cd ..
-
-    - name: Apply Bot Theater's rules engine changes
-      run: |
-        # Modified engine files (split-zone tag rule) kept in the bot_theater_core folder.
+        # bot_theater_core holds every source file of the engine, so only the build file
+        # (premake5.lua) comes from the ocgcore submodule. (This used to fetch kaibapro-core
+        # first, but that repository is no longer online.)
+        Remove-Item ocgcore\*.cpp, ocgcore\*.h -Force
         Copy-Item -Path bot_theater_core\* -Destination ocgcore -Force
-        Get-ChildItem bot_theater_core | ForEach-Object { Write-Output "Replaced ocgcore\$($_.Name)" }
+        Get-ChildItem bot_theater_core | ForEach-Object { Write-Output "Using ocgcore\$($_.Name)" }
 
     - name: Show which rules engine version is used
       run: |
         cd ocgcore
+        Write-Output "Engine sources: bot_theater_core; build file from the ocgcore submodule at:"
         git log -1 --format="%H  %ci  %s"
-        if (!(Test-Path premake5.lua)) { Write-Error "This engine version has no premake5.lua build file."; exit 1 }
+        if (!(Test-Path premake5.lua)) { Write-Error "The ocgcore submodule has no premake5.lua build file."; exit 1 }
         cd ..
 
     - name: Download premake
